@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>grants</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2316A34A'/><text y='70' x='50' text-anchor='middle' font-size='56' font-family='sans-serif' font-weight='600' fill='white'>g</text></svg>">
-<link rel="stylesheet" href="../shared/style.css?v=20261006-2230">
+<link rel="stylesheet" href="../shared/style.css?v=20261208-2300">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -87,7 +87,7 @@ const PAT_KEY = "dash:grants:pat";
 const REPO_KEY  = "dash:grants:repo", REPO_FALL = "dash:ops:repo";
 let REPO = localStorage.getItem(REPO_KEY) || localStorage.getItem(REPO_FALL) || "";
 const CSVPATH = "data/grants.csv";
-const BUILD   = "20261104-0735";
+const BUILD   = "20261208-2300";
 
 let grants = [], selected = null, showPast = false;
 
@@ -112,6 +112,9 @@ const STATUS_COLOR = {
   active:"#16A34A", waiting:"#D97706", done:"#9CA3AF",
   evaluation:"#2563EB", pending:"#9CA3AF"
 };
+
+/* ── escaping: every CSV value goes through esc() before it reaches innerHTML ── */
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ── CSV parser ──────────────────────────────────────────── */
 function parseCsv(txt) {
@@ -180,7 +183,7 @@ function buildTimeline(gs) {
 
   // group labels
   groupMeta.forEach(m=>{
-    s+=`<text x="2" y="${m.yMid.toFixed(1)}" dominant-baseline="middle" font-size="7.5" fill="var(--text-3)" font-family="Barlow,system-ui,sans-serif">${m.label}</text>`;
+    s+=`<text x="2" y="${m.yMid.toFixed(1)}" dominant-baseline="middle" font-size="7.5" fill="var(--text-3)" font-family="Barlow,system-ui,sans-serif">${esc(m.label)}</text>`;
   });
 
   // bars
@@ -190,7 +193,7 @@ function buildTimeline(gs) {
     const x2=Math.max(tx(g.End||todayStr),x1+3);
     const isFut=g.Start>todayStr;
     const op=selected?(selected===g.Name?1:.07):.72;
-    const nm=g.Name.replace(/"/g,"&quot;");
+    const nm=esc(g.Name);
     if(isFut){
       s+=`<rect class="tl-bar" data-name="${nm}" x="${x1.toFixed(1)}" y="${y.toFixed(1)}" width="${(x2-x1).toFixed(1)}" height="${BAR}" rx="${BAR/2}" fill="none" stroke="${color}" stroke-width="1.2" stroke-dasharray="2.5,2" style="opacity:${op};cursor:pointer;transition:opacity .18s"/>`;
     } else {
@@ -207,7 +210,7 @@ const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov",
 function fmt(d){
   if(!d||d==="") return "";
   const[y,m]=d.split("-");
-  return `${MONTHS[+m-1]} ${y}`;
+  return esc(`${MONTHS[+m-1]} ${y}`);
 }
 function fmtAmt(a){
   const n=parseInt(a||"0");
@@ -223,13 +226,13 @@ function cardHTML(g){
   const dates=g.Start?`${fmt(g.Start)} – ${fmt(g.End)||"ongoing"}`:"";
   const badgeCls=`cbadge cbadge-${g.Status==="evaluation"?"eval":g.Result==="declined"?"declined":g.Status}`;
   const badgeTxt=g.Status==="evaluation"?"under evaluation":g.Result==="declined"?"declined":g.Status;
-  return `<div class="card${selected===g.Name?" sel":""}${g.Status==="done"?" dim":""}" data-name="${g.Name}">
-  <div class="cn">${g.Name}</div>
-  <div class="cmeta">${g.Call}${g.Topic?" · "+g.Topic:""}</div>
+  return `<div class="card${selected===g.Name?" sel":""}${g.Status==="done"?" dim":""}" data-name="${esc(g.Name)}">
+  <div class="cn">${esc(g.Name)}</div>
+  <div class="cmeta">${esc(g.Call)}${g.Topic?" · "+esc(g.Topic):""}</div>
   ${amt?`<div><span class="camount">${amt}</span></div>`:""}
   ${dates?`<div class="cdates">${dates}</div>`:""}
-  ${g.Notes?`<div class="cnote">&#9888; ${g.Notes}</div>`:""}
-  <div><span class="${badgeCls}">${badgeTxt}</span></div>
+  ${g.Notes?`<div class="cnote">&#9888; ${esc(g.Notes)}</div>`:""}
+  <div><span class="${esc(badgeCls)}">${esc(badgeTxt)}</span></div>
 </div>`;
 }
 
@@ -309,8 +312,8 @@ function showSetup(err){
 <div class="setup">
   <h1>grants</h1>
   <p>Enter the data repo and a GitHub PAT with <strong>Contents: Read</strong> access to it.</p>
-  ${err?`<p style="color:var(--danger);font-size:12px;margin-bottom:12px">${err}</p>`:""}
-  <input type="text" id="ri" placeholder="owner/repo" value="${(REPO||"").replace(/"/g,"&quot;")}" autocomplete="off" spellcheck="false" style="margin-bottom:8px">
+  ${err?`<p style="color:var(--danger);font-size:12px;margin-bottom:12px">${esc(err)}</p>`:""}
+  <input type="text" id="ri" placeholder="owner/repo" value="${esc(REPO)}" autocomplete="off" spellcheck="false" style="margin-bottom:8px">
   <input type="password" id="pi" placeholder="github_pat_&hellip;" autocomplete="off">
   <button class="btn btn-p" style="width:100%;justify-content:center" id="conn-btn">Connect</button>
 </div>`;
@@ -351,7 +354,7 @@ document.addEventListener("click",e=>{
     selected=selected===name?null:name;
     updateHL();
     if(selected){
-      const c=document.querySelector(`.card[data-name="${name}"]`);
+      const c=document.querySelector(`.card[data-name="${CSS.escape(name)}"]`);
       if(c) setTimeout(()=>c.scrollIntoView({behavior:"smooth",block:"nearest"}),40);
     }
   } else if(card){
@@ -371,7 +374,7 @@ document.addEventListener("mousemove",e=>{
     const g=grants.find(g=>g.Name===bar.dataset.name);
     if(g){
       const amt=fmtAmt(g.Amount);
-      tip.innerHTML=`<b>${g.Name}</b> · ${g.Status}${amt?" · "+amt:""}<br>${fmt(g.Start)} – ${fmt(g.End)}`;
+      tip.innerHTML=`<b>${esc(g.Name)}</b> · ${esc(g.Status)}${amt?" · "+amt:""}<br>${fmt(g.Start)} – ${fmt(g.End)}`;
       tip.style.display="block";
       tip.style.left=(e.clientX+14)+"px";
       tip.style.top=(e.clientY-8)+"px";

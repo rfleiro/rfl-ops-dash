@@ -42,7 +42,7 @@ window.DashCore = (function(){
 
 
 const API = "https://api.github.com";
-const BUILD = "20261006-2230";
+const BUILD = "20261208-2300";
 
 let M       = null;
 let REPO    = "";
@@ -110,11 +110,23 @@ const IC = {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+// jsa(): a value used as a string argument inside an on*="" attribute. HTML escaping alone
+// is not enough there, because the browser decodes entities before running the code.
+function jsa(v){ return esc(JSON.stringify(String(v==null?"":v))); }
+// safeUrl(): links taken from data may only use these schemes (blocks javascript:, data:).
+function safeUrl(u){ u=String(u==null?"":u).trim(); return /^(https?:|mailto:|msteams:)/i.test(u)?u:""; }
 function dc(d){ if(!d) return ""; if(d<TODAY) return "overdue"; if(d===TODAY) return "today"; return ""; }
-function fd(d){ if(!d) return ""; const p=String(d).split("-"); return p[2]+"/"+p[1]; }
+function fd(d){ if(!d) return ""; const p=String(d).split("-"); return esc(p[2]+"/"+p[1]); }
 function hhmm(d){ return d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}); }
 function tc(t){ return (M.topicColors && M.topicColors[t]) || {bg:"#eee",tx:"#555"}; }
 function ttag(t){ const c=tc(t); return "<span class='tag' style='background:"+c.bg+";color:"+c.tx+"'>"+esc(t)+"</span>"; }
+// Issue numbers are written unquoted into handlers and ids, so force them to be integers.
+function cleanBrief(b){
+  const num=function(o){ if(o && o.number!=null) o.number=parseInt(o.number,10)||0; };
+  const arr=function(a){ return Array.isArray(a)?a:[]; };
+  if(b){ arr(b.items).forEach(function(i){ num(i); arr(i&&i.subtasks).forEach(num); }); arr(b.key_tasks).forEach(num); }
+  return b;
+}
 function emptyJournal(date){ return {date:date, updated:null, changes:{}, created:[], braindump:[], inbox:{}}; }
 
 // ── offline read cache ───────────────────────────────────────────────────────
@@ -133,7 +145,7 @@ function loadCache(){
     if(!raw) return false;
     const c = JSON.parse(raw);
     if(!c || !c.brief) return false;
-    BRIEF = c.brief;
+    BRIEF = cleanBrief(c.brief);
     BRIEF.items    = BRIEF.items    || [];
     BRIEF.key_tasks = Array.isArray(BRIEF.key_tasks) ? BRIEF.key_tasks : [];
     BRIEF.calendar = BRIEF.calendar || [];
@@ -358,7 +370,7 @@ async function loadBrief(){
   view="loading"; render();
   try{
     const f = await api("/repos/"+REPO+"/contents/"+M.briefPath+"?ref=HEAD&t="+Date.now());
-    BRIEF = JSON.parse(b64utf8(f.content));
+    BRIEF = cleanBrief(JSON.parse(b64utf8(f.content)));
     BRIEF.items    = BRIEF.items    || [];
     BRIEF.key_tasks = Array.isArray(BRIEF.key_tasks) ? BRIEF.key_tasks : [];
     BRIEF.calendar = BRIEF.calendar || [];
@@ -782,7 +794,7 @@ function card(item){
           + "<button class='act"+(sdone?" on-green":"")+" ' onclick='event.stopPropagation();DashCore.setCh("+s.number+",{done:"+(!sdone)+"})'  title='"+(sdone?"Undo":"Done")+"'>" + IC.check + "</button>"
           + "<span class='sub-title"+(sdone?" struck":"")+"'>" + esc(s.title) + "</span>"
           + (sdd ? "<span class='chip "+sdcs+"'>" + fd(sdd) + "</span>" : "")
-          + (s.url ? "<a class='act' href='" + esc(s.url) + "' target='_blank' rel='noopener' title='GitHub'>" + IC.ext + "</a>" : "")
+          + (safeUrl(s.url) ? "<a class='act' href='" + esc(safeUrl(s.url)) + "' target='_blank' rel='noopener' title='GitHub'>" + IC.ext + "</a>" : "")
           + "</div>";
       });
       bodyTasks.filter(function(t){
@@ -791,16 +803,16 @@ function card(item){
         return !isDone;
       }).forEach(function(t){
         h2 += "<div class='sub-item'>"
-          + "<button class='act' onclick='event.stopPropagation();DashCore.toggleTask("+n+","+JSON.stringify(t.text)+")' title='Done'>"+IC.check+"</button>"
+          + "<button class='act' onclick='event.stopPropagation();DashCore.toggleTask("+n+","+jsa(t.text)+")' title='Done'>"+IC.check+"</button>"
           + "<span class='sub-title'>"+esc(t.text)+"</span>"
           + "</div>";
       });
       pendingSubs.filter(function(t){ return !t.done; }).forEach(function(t){
         h2 += "<div class='sub-item isnew'>"
-          + "<button class='act' onclick='event.stopPropagation();DashCore.toggleNtDone(\""+esc(t.cid)+"\")' title='Done'>" + IC.check + "</button>"
+          + "<button class='act' onclick='event.stopPropagation();DashCore.toggleNtDone("+jsa(t.cid)+")' title='Done'>" + IC.check + "</button>"
           + "<span class='sub-title'>" + esc(t.title) + "</span>"
           + "<span class='chip new'>new</span>"
-          + "<button class='act rm' onclick='event.stopPropagation();DashCore.rmTask(\"" + esc(t.cid) + "\")'  title='Remove'>" + IC.x + "</button>"
+          + "<button class='act rm' onclick='event.stopPropagation();DashCore.rmTask("+jsa(t.cid)+")'  title='Remove'>" + IC.x + "</button>"
           + "</div>";
       });
       h2 += "</div>";
@@ -814,10 +826,10 @@ function card(item){
     + ((isTask||isThread)?"<button class='act"+(done?" on-green":"")+"' onclick='DashCore.setCh("+n+",{done:"+(!done)+"})' title='"+(done?(isThread?"Reopen":"Undo"):(isThread?"Close":"Done"))+"'>"+IC.check+"</button>":"")
     + "<button class='act"+(p.log?" on":"")+(c.log&&!p.log?" on-green":"")+"' onclick='DashCore.toggleP("+n+",\"log\")' title='Log a note'>"+IC.msg+"</button>"
     + "<button class='act"+(p.date?" on":"")+"' onclick='DashCore.toggleP("+n+",\"date\")' title='"+dlabel+"'>"+IC.cal+"</button>"
-    + (item.url?"<a class='act' href='"+esc(item.url)+"' target='_blank' rel='noopener' title='GitHub'>"+IC.ext+"</a>":"")
+    + (safeUrl(item.url)?"<a class='act' href='"+esc(safeUrl(item.url))+"' target='_blank' rel='noopener' title='GitHub'>"+IC.ext+"</a>":"")
     + "</div></div><div class='card-meta'>"+ttag(item.topic)
     + (item.line ? "<span class='tag tag-line'>"+esc(item.line)+"</span>" : "")
-    + (item.priority ? "<span class='tag tag-pri "+item.priority.toLowerCase()+"'>"+esc(item.priority)+"</span>" : "")
+    + (item.priority ? "<span class='tag tag-pri "+esc(String(item.priority).toLowerCase())+"'>"+esc(item.priority)+"</span>" : "")
     + (dd?"<span class='chip "+dcs+"'>"+(dcs==="overdue"?"overdue · ":"")+fd(dd)+(c.reminder?" \u2713":"")+"</span>":"")
     + (ddl?"<span class='chip dl "+dc(ddl)+"'>deadline "+fd(ddl)+(c.deadline?" \u2713":"")+"</span>":"")
     + (c.log?"<span class='chip logged'>"+IC.msg+" note</span>":"")
@@ -829,8 +841,8 @@ function card(item){
        + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleP("+n+",\"log\")'>Cancel</button>"
        + "<button class='btn btn-p' onclick='DashCore.saveLog("+n+")'>Save</button></div></div>":"")
     + (p.date?"<div class='panel'><div class='grid' style='display:grid;grid-template-columns:1fr 1fr;gap:8px'>"
-       + "<div class='field'><label>Reminder</label><input type='date' id='dt-"+n+"' value='"+(dd||"")+"'></div>"
-       + "<div class='field'><label>Deadline</label><input type='date' id='dl-"+n+"' value='"+(ddl||"")+"'></div></div>"
+       + "<div class='field'><label>Reminder</label><input type='date' id='dt-"+n+"' value='"+esc(dd||"")+"'></div>"
+       + "<div class='field'><label>Deadline</label><input type='date' id='dl-"+n+"' value='"+esc(ddl||"")+"'></div></div>"
        + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleP("+n+",\"date\")'>Cancel</button>"
        + "<button class='btn btn-p' onclick='DashCore.saveDate("+n+")'>Set</button></div></div>":"")
     + "</div>";
@@ -1033,11 +1045,11 @@ function render(){
         // the rest of today on something that isn't saved anywhere yet.
         return "<div class='card isnew"+(dcs?" "+dcs:"")+(done?" done":"")+(star?" starred":"")+"'>"
           + "<div class='card-row'><span class='card-title"+(done?" struck":"")+"'>"+esc(t.title)+"</span><div class='acts'>"
-          + "<button class='act"+(star?" on-star":"")+"' onclick='DashCore.toggleStarNt(\""+esc(t.cid)+"\")' title='"+(star?"Unstar":"Star \u2014 mark as important or active")+"'>"+(star?IC.starOn:IC.star)+"</button>"
-          + "<button class='act"+(done?" on-green":"")+"' onclick='DashCore.toggleNtDone(\""+esc(t.cid)+"\")' title='"+(done?"Undo":"Done")+"'>"+IC.check+"</button>"
-          + "<button class='act"+(p.log?" on":"")+(t.log&&!p.log?" on-green":"")+"' onclick='DashCore.toggleNtP(\""+esc(t.cid)+"\",\"log\")' title='Log a note'>"+IC.msg+"</button>"
-          + "<button class='act"+(p.date?" on":"")+"' onclick='DashCore.toggleNtP(\""+esc(t.cid)+"\",\"date\")' title='Reminder / deadline'>"+IC.cal+"</button>"
-          + "<button class='act rm' onclick='DashCore.rmTask(\""+esc(t.cid)+"\")' title='Remove'>"+IC.x+"</button>"
+          + "<button class='act"+(star?" on-star":"")+"' onclick='DashCore.toggleStarNt("+jsa(t.cid)+")' title='"+(star?"Unstar":"Star \u2014 mark as important or active")+"'>"+(star?IC.starOn:IC.star)+"</button>"
+          + "<button class='act"+(done?" on-green":"")+"' onclick='DashCore.toggleNtDone("+jsa(t.cid)+")' title='"+(done?"Undo":"Done")+"'>"+IC.check+"</button>"
+          + "<button class='act"+(p.log?" on":"")+(t.log&&!p.log?" on-green":"")+"' onclick='DashCore.toggleNtP("+jsa(t.cid)+",\"log\")' title='Log a note'>"+IC.msg+"</button>"
+          + "<button class='act"+(p.date?" on":"")+"' onclick='DashCore.toggleNtP("+jsa(t.cid)+",\"date\")' title='Reminder / deadline'>"+IC.cal+"</button>"
+          + "<button class='act rm' onclick='DashCore.rmTask("+jsa(t.cid)+")' title='Remove'>"+IC.x+"</button>"
           + "</div></div><div class='card-meta'>"+ttag(t.topic)
           + (t.due?"<span class='chip "+dcs+"'>"+fd(t.due)+"</span>":"")
           + (t.deadline?"<span class='chip dl "+dc(t.deadline)+"'>deadline "+fd(t.deadline)+"</span>":"")
@@ -1047,13 +1059,13 @@ function render(){
           + "</div>"
           + (t.note?"<div class='cnote'>"+esc(t.note)+"</div>":"")
           + (p.log?"<div class='panel'><textarea id='nlt-"+esc(t.cid)+"' placeholder='Note\u2026'>"+esc(t.log||"")+"</textarea>"
-             + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleNtP(\""+esc(t.cid)+"\",\"log\")'>Cancel</button>"
-             + "<button class='btn btn-p' onclick='DashCore.saveNtLog(\""+esc(t.cid)+"\")'>Save</button></div></div>":"")
+             + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleNtP("+jsa(t.cid)+",\"log\")'>Cancel</button>"
+             + "<button class='btn btn-p' onclick='DashCore.saveNtLog("+jsa(t.cid)+")'>Save</button></div></div>":"")
           + (p.date?"<div class='panel'><div class='grid' style='display:grid;grid-template-columns:1fr 1fr;gap:8px'>"
-             + "<div class='field'><label>Reminder</label><input type='date' id='ndt-"+esc(t.cid)+"' value='"+(t.due||"")+"'></div>"
-             + "<div class='field'><label>Deadline</label><input type='date' id='ndl-"+esc(t.cid)+"' value='"+(t.deadline||"")+"'></div></div>"
-             + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleNtP(\""+esc(t.cid)+"\",\"date\")'>Cancel</button>"
-             + "<button class='btn btn-p' onclick='DashCore.saveNtDate(\""+esc(t.cid)+"\")'>Set</button></div></div>":"")
+             + "<div class='field'><label>Reminder</label><input type='date' id='ndt-"+esc(t.cid)+"' value='"+esc(t.due||"")+"'></div>"
+             + "<div class='field'><label>Deadline</label><input type='date' id='ndl-"+esc(t.cid)+"' value='"+esc(t.deadline||"")+"'></div></div>"
+             + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleNtP("+jsa(t.cid)+",\"date\")'>Cancel</button>"
+             + "<button class='btn btn-p' onclick='DashCore.saveNtDate("+jsa(t.cid)+")'>Set</button></div></div>":"")
           + "</div>";
       }).join("");
     }
@@ -1106,9 +1118,9 @@ function render(){
       return "<div class='card ib"+(done?" done":"")+"'>"
         + "<div class='card-row'><span class='card-title"+(done?" struck":"")+"'>"+esc(ibTitle(x))+"</span>"
         + "<div class='acts'>"
-        + "<button class='act"+(p.open?" on":"")+(tasked?" on-green":"")+"' onclick='DashCore.toggleIB(\""+esc(x.id)+"\")' title='Turn into a task'>"+IC.plus+"</button>"
-        + "<button class='act"+(done?" on":"")+"' onclick='DashCore.dismissInbox(\""+esc(x.id)+"\")' title='"+(done?"Undo dismiss":"Dismiss")+"'>"+IC.x+"</button>"
-        + (x.url?"<a class='act' href='"+esc(x.url)+"' target='_blank' rel='noopener' title='Open message'>"+IC.ext+"</a>":"")
+        + "<button class='act"+(p.open?" on":"")+(tasked?" on-green":"")+"' onclick='DashCore.toggleIB("+jsa(x.id)+")' title='Turn into a task'>"+IC.plus+"</button>"
+        + "<button class='act"+(done?" on":"")+"' onclick='DashCore.dismissInbox("+jsa(x.id)+")' title='"+(done?"Undo dismiss":"Dismiss")+"'>"+IC.x+"</button>"
+        + (safeUrl(x.url)?"<a class='act' href='"+esc(safeUrl(x.url))+"' target='_blank' rel='noopener' title='Open message'>"+IC.ext+"</a>":"")
         + "</div></div>"
         + "<div class='card-meta'>"
         + "<span class='chip src'>"+esc(x.source||"email")+"</span>"
@@ -1126,13 +1138,13 @@ function render(){
             + "<div class='field'><label>Due date</label><input id='ib-d-"+esc(x.id)+"' type='date' value='"+esc(x.suggestDue||TODAY)+"'></div></div>"
             + "<div class='field'><label>Note (optional)</label><textarea id='ib-n-"+esc(x.id)+"'>"+esc(x.note||"")+"</textarea></div>"
             + "<p class='err' id='ib-err-"+esc(x.id)+"'></p>"
-            + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleIB(\""+esc(x.id)+"\")'>Cancel</button>"
-            + "<button class='btn btn-p' onclick='DashCore.convertInbox(\""+esc(x.id)+"\")'>Create task</button></div></div>":"")
+            + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleIB("+jsa(x.id)+")'>Cancel</button>"
+            + "<button class='btn btn-p' onclick='DashCore.convertInbox("+jsa(x.id)+")'>Create task</button></div></div>":"")
         + "</div>";
     }).join("");
     if(!ibCol && dismissed.length){
       h += "<div class='hidden-row'>" + IC.x + " " + dismissed.length + " dismissed"
-         + dismissed.map(function(x){ return " &middot; <button class='lnk' onclick='DashCore.undoInbox(\""+esc(x.id)+"\")' title='Undo'>"+esc(ibTitle(x).length>28?ibTitle(x).slice(0,26)+"\u2026":ibTitle(x))+"</button>"; }).join("")
+         + dismissed.map(function(x){ return " &middot; <button class='lnk' onclick='DashCore.undoInbox("+jsa(x.id)+")' title='Undo'>"+esc(ibTitle(x).length>28?ibTitle(x).slice(0,26)+"\u2026":ibTitle(x))+"</button>"; }).join("")
          + "</div>";
     }
     if(!ibCol && hideSettled && tasked.length){
@@ -1156,13 +1168,13 @@ function render(){
             + "<div class='bd-head'><span class='bd-ts'>"+esc(isNaN(t)?b.ts:hhmm(t))+"</span>"
             + "<span class='bd-kind bd-"+esc(b.kind||"note")+"'>"+esc(b.kind||"note")+"</span>"
             + (b.queued?"<span class='chip queued'>queued</span>":"<span class='chip unsaved'>unsaved</span>")
-            + "<button class='act"+(ep.editing?" on":"")+"' onclick='DashCore.toggleBDEdit(\""+esc(b.id)+"\")'  title='Edit'>"+IC.edit+"</button>"
-            + "<button class='act rm' onclick='DashCore.rmBraindump(\""+esc(b.id)+"\")'  title='Remove'>"+IC.x+"</button></div>"
+            + "<button class='act"+(ep.editing?" on":"")+"' onclick='DashCore.toggleBDEdit("+jsa(b.id)+")'  title='Edit'>"+IC.edit+"</button>"
+            + "<button class='act rm' onclick='DashCore.rmBraindump("+jsa(b.id)+")'  title='Remove'>"+IC.x+"</button></div>"
             + (ep.editing
               ? "<div class='panel'><textarea id='bdet-"+esc(b.id)+"'>"+esc(b.text)+"</textarea>"
-                + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleBDEdit(\""+esc(b.id)+"\")'>"+"Cancel</button>"
-                + "<button class='btn btn-p' onclick='DashCore.saveBDEdit(\""+esc(b.id)+"\")'>"+"Save</button></div></div>"
-              : "<div class='bd-text"+(ep.expanded?" expanded":"")+"' onclick='DashCore.toggleBDExpand(\""+esc(b.id)+"\")'  title='"+(ep.expanded?"Collapse":"Expand")+"'>" + esc(b.text).replace(/\n/g,"<br>") + "</div>")
+                + "<div class='pbtns'><button class='btn' onclick='DashCore.toggleBDEdit("+jsa(b.id)+")'>"+"Cancel</button>"
+                + "<button class='btn btn-p' onclick='DashCore.saveBDEdit("+jsa(b.id)+")'>"+"Save</button></div></div>"
+              : "<div class='bd-text"+(ep.expanded?" expanded":"")+"' onclick='DashCore.toggleBDExpand("+jsa(b.id)+")'  title='"+(ep.expanded?"Collapse":"Expand")+"'>" + esc(b.text).replace(/\n/g,"<br>") + "</div>")
             + "</div>";
         }).join("");
       }

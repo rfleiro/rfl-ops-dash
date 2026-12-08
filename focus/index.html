@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>focus</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23D97706'/><circle cx='50' cy='50' r='26' fill='none' stroke='white' stroke-width='8'/><path d='M50 34v17l11 7' fill='none' stroke='white' stroke-width='8' stroke-linecap='round'/></svg>">
-<link rel="stylesheet" href="../shared/style.css?v=20261006-2230">
+<link rel="stylesheet" href="../shared/style.css?v=20261208-2300">
 <script>(function(){var t=localStorage.getItem('dash:theme');if(t&&t!=='auto')document.documentElement.setAttribute('data-theme',t);})()</script>
 <style>
 .page{max-width:980px;margin:0 auto;padding:14px 14px 90px;padding-top:calc(14px + env(safe-area-inset-top,0px))}
@@ -155,13 +155,16 @@ const REPO_KEY='dash:focus:repo', REPO_FALL='dash:ops:repo';
 const LS_STATE='dash:focus:state', LS_CACHE='dash:focus:cache', LS_STALE='dash:focus:stale:';
 const FOCUS_PATH='data/focus.json';
 const JOURNAL_PATH='brief/ops/today_changes.json';
-const BUILD='20261020-0930';
+const BUILD='20261208-2300';
 const IDLE_MS=3*3600e3;           // a timer running longer than this gets a prompt
 const PALETTE=['#2563EB','#16A34A','#D97706','#7C3AED','#E11D48','#0D9488','#DB2777','#65A30D'];
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 const pad=n=>String(n).padStart(2,'0');
-const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+// jsa(): string argument inside an on*="" attribute (entities are decoded before the code runs).
+const jsa=v=>esc(JSON.stringify(String(v==null?'':v)));
+const safeColor=c=>/^(#[0-9a-f]{3,8}|[a-z]+|var\(--[\w-]+\))$/i.test(String(c))?String(c):'#9B9690';
 function localDate(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 function parseDate(s){const p=String(s).split('-').map(Number);return new Date(p[0],p[1]-1,p[2],12,0,0);}
 function addDays(s,n){const d=parseDate(s);d.setDate(d.getDate()+n);return localDate(d);}
@@ -473,7 +476,7 @@ function editCell(date,id){
   const cell=td.querySelector('.cell');if(!cell)return;
   cellEd={date:date,id:id};
   const p=planFor(date,id);
-  cell.outerHTML='<input type="number" min="0" step="0.25" inputmode="decimal" value="'+(p||'')+'" onblur="endCell(this)" onkeydown="cellKey(event,this)" onclick="event.stopPropagation()">';
+  cell.outerHTML='<input type="number" min="0" step="0.25" inputmode="decimal" value="'+esc(p||'')+'" onblur="endCell(this)" onkeydown="cellKey(event,this)" onclick="event.stopPropagation()">';
   const inp=td.querySelector('input');inp.focus();inp.select();
 }
 function endCell(inp,cancel){
@@ -629,7 +632,7 @@ function downloadStale(key){
 function banners(){
   let h='';
   staleKeys().forEach(k=>{
-    h+='<div class="ban bad"><b>Unsynced data from '+esc(k.slice(LS_STALE.length))+'</b> is parked on this device. It was not applied to any journal.<div class="row"><button class="btn mini" onclick="downloadStale(\''+esc(k)+'\')">Download &amp; discard</button></div></div>';
+    h+='<div class="ban bad"><b>Unsynced data from '+esc(k.slice(LS_STALE.length))+'</b> is parked on this device. It was not applied to any journal.<div class="row"><button class="btn mini" onclick="downloadStale('+jsa(k)+')">Download &amp; discard</button></div></div>';
   });
   if(W.running){
     const el=Date.now()-new Date(W.running.start);
@@ -654,7 +657,7 @@ function timerPanel(){
   h+='</div><div class="trks">';
   T.forEach(t=>{
     const on=r&&r.track===t.id;
-    h+='<button class="trk'+(on?' on':'')+(isCollapsed(t)?' dim':'')+'" style="--c:'+esc(t.color)+'" onclick="startTrack(\''+esc(t.id)+'\')"><span class="pl">'+(on?'❚❚':'▶')+'</span>'+esc(t.name)+'<span class="h" data-s="trk:'+esc(t.id)+'" data-live="1"></span></button>';
+    h+='<button class="trk'+(on?' on':'')+(isCollapsed(t)?' dim':'')+'" style="--c:'+safeColor(t.color)+'" onclick="startTrack('+jsa(t.id)+')"><span class="pl">'+(on?'❚❚':'▶')+'</span>'+esc(t.name)+'<span class="h" data-s="trk:'+esc(t.id)+'" data-live="1"></span></button>';
   });
   return h+'</div></div>';
 }
@@ -669,12 +672,12 @@ function sessionsPanel(){
   }
   if(!segs.length&&!W.running)h+='<div class="empty">Nothing logged yet today.</div>';
   segs.forEach(s=>{
-    h+='<div class="seg"><select onchange="editSeg(\''+s.id+'\',\'track\',this.value)">'+opts(s.track)+'</select>'
-      +'<input type="time" value="'+hhmm(s.start)+'" onchange="editSeg(\''+s.id+'\',\'start\',this.value)">'
-      +'<input type="time" value="'+hhmm(s.end)+'" onchange="editSeg(\''+s.id+'\',\'end\',this.value)">'
+    h+='<div class="seg"><select onchange="editSeg('+jsa(s.id)+',\'track\',this.value)">'+opts(s.track)+'</select>'
+      +'<input type="time" value="'+hhmm(s.start)+'" onchange="editSeg('+jsa(s.id)+',\'start\',this.value)">'
+      +'<input type="time" value="'+hhmm(s.end)+'" onchange="editSeg('+jsa(s.id)+',\'end\',this.value)">'
       +'<span class="dur">'+clockText(segHours(s)*3600e3).slice(0,5)+'</span>'
-      +'<button class="act" onclick="delSeg(\''+s.id+'\')" title="Delete">×</button>'
-      +'<input type="text" class="note" maxlength="400" placeholder="What did you do? (optional)" value="'+esc(s.note||'')+'" onchange="editSeg(\''+s.id+'\',\'note\',this.value)">'
+      +'<button class="act" onclick="delSeg('+jsa(s.id)+')" title="Delete">×</button>'
+      +'<input type="text" class="note" maxlength="400" placeholder="What did you do? (optional)" value="'+esc(s.note||'')+'" onchange="editSeg('+jsa(s.id)+',\'note\',this.value)">'
       +(overlaps(s)?'<span class="ov">overlaps another session</span>':'')+'</div>';
   });
   h+='<div class="addseg"><select id="as-t">'+opts('')+'</select><input type="time" id="as-s"><input type="time" id="as-e"><button class="btn mini" onclick="addSeg()">+ Add</button></div>';
@@ -686,15 +689,15 @@ function gridPanel(){
     +'<span class="vlbl">total <b data-s="all" data-live="1"></b></span><button class="btn mini" onclick="scrollToToday(true)">Today</button></div>'
     +'<div class="gscroll" id="gscroll"><table class="grid"><thead><tr><th class="hd-d"></th><th></th>';
   T.forEach(t=>{
-    if(isCollapsed(t))h+='<th class="tv col" style="--c:'+esc(t.color)+'" onclick="toggleCol(\''+esc(t.id)+'\')" title="Expand '+esc(t.name)+'"><span>'+esc(t.name)+'</span></th>';
-    else h+='<th class="tv" style="--c:'+esc(t.color)+'"><button class="hx" onclick="toggleCol(\''+esc(t.id)+'\')" title="Collapse to the right">»</button><span>'+esc(t.name)+'</span></th>';
+    if(isCollapsed(t))h+='<th class="tv col" style="--c:'+safeColor(t.color)+'" onclick="toggleCol('+jsa(t.id)+')" title="Expand '+esc(t.name)+'"><span>'+esc(t.name)+'</span></th>';
+    else h+='<th class="tv" style="--c:'+safeColor(t.color)+'"><button class="hx" onclick="toggleCol('+jsa(t.id)+')" title="Collapse to the right">»</button><span>'+esc(t.name)+'</span></th>';
   });
   h+='<th class="hd-t"></th></tr></thead><tbody>';
   D.forEach(function(d,i){
     const dd=parseDate(d),dow=dd.getDay();
     const cls=(d===TODAY?'today ':(d<TODAY?'past ':''))+((dow===0||dow===6)?'we ':'')+(dow===1?'wk ':'')+((dd.getDate()===1&&i>0)?'mstart ':'');
     const dt=FOCUS.days[d]&&FOCUS.days[d].daytype,dty=dt&&FOCUS.daytypes[dt];
-    h+='<tr class="'+cls.trim()+'" data-d="'+d+'"><td class="d">'+(dty?'<i style="background:'+esc(dty.color)+'" title="'+esc(dty.label||dt)+'"></i>':'')
+    h+='<tr class="'+cls.trim()+'" data-d="'+d+'"><td class="d">'+(dty?'<i style="background:'+safeColor(dty.color)+'" title="'+esc(dty.label||dt)+'"></i>':'')
       +((dd.getDate()===1||i===0)?'<span class="mo">'+dd.toLocaleDateString('en-GB',{month:'short'})+'</span>':'')
       +dd.getDate()+'<small>'+dd.toLocaleDateString('en-GB',{weekday:'short'})+'</small></td>';
     h+='<td class="ev" data-ev="'+d+'" onclick="editEv(\''+d+'\')" title="Tap to edit">'+esc(eventFor(d))+'</td>';
@@ -703,12 +706,12 @@ function gridPanel(){
       const bc='bd'+(inb?' band':'')+(bs?' bs':'')+(be?' be':'');
       const bdOpen='<div class="'+bc+'" data-t="'+esc(t.id)+'" data-d="'+d+'">';
       if(isCollapsed(t)){
-        h+='<td class="c col" style="--c:'+esc(t.color)+'" onclick="toggleCol(\''+esc(t.id)+'\')">'+bdOpen+'</div></td>';
+        h+='<td class="c col" style="--c:'+safeColor(t.color)+'" onclick="toggleCol('+jsa(t.id)+')">'+bdOpen+'</div></td>';
       }else{
         const p=planFor(d,t.id);
-        const hdl=(bs?'<span class="hd ht" onpointerdown="startDrag(event,\''+esc(t.id)+'\',\'start\')" onclick="event.stopPropagation()" title="Drag to change the window start"></span>':'')
-                 +(be?'<span class="hd hb" onpointerdown="startDrag(event,\''+esc(t.id)+'\',\'end\')" onclick="event.stopPropagation()" title="Drag to change the window end"></span>':'');
-        h+='<td class="c" style="--c:'+esc(t.color)+'" data-k="'+d+':'+esc(t.id)+'" onclick="editCell(\''+d+'\',\''+esc(t.id)+'\')">'+bdOpen+hdl
+        const hdl=(bs?'<span class="hd ht" onpointerdown="startDrag(event,'+jsa(t.id)+',\'start\')" onclick="event.stopPropagation()" title="Drag to change the window start"></span>':'')
+                 +(be?'<span class="hd hb" onpointerdown="startDrag(event,'+jsa(t.id)+',\'end\')" onclick="event.stopPropagation()" title="Drag to change the window end"></span>':'');
+        h+='<td class="c" style="--c:'+safeColor(t.color)+'" data-k="'+d+':'+esc(t.id)+'" onclick="editCell(\''+d+'\','+jsa(t.id)+')">'+bdOpen+hdl
           +cellHtml(d,t.id).replace('class="cell"','class="cell" style="--i:'+Math.min(.8,.15+.2*p)+'"')+'</div></td>';
       }
     });
@@ -737,11 +740,11 @@ function yearPanel(){
   h+='</tr></thead><tbody>';
   T.forEach(function(t){
     const fin=t.end&&t.end<TODAY;
-    h+='<tr><td class="yn'+(fin?' fin':'')+'" style="--c:'+esc(t.color)+'"><span style="color:var(--c)">'+esc(t.name)+'</span><small>'+(t.start&&t.end?esc(t.start.slice(5))+' → '+esc(t.end.slice(5)):'no window')+'</small></td>';
+    h+='<tr><td class="yn'+(fin?' fin':'')+'" style="--c:'+safeColor(t.color)+'"><span style="color:var(--c)">'+esc(t.name)+'</span><small>'+(t.start&&t.end?esc(t.start.slice(5))+' → '+esc(t.end.slice(5)):'no window')+'</small></td>';
     Wk.forEach(function(m){
       const me=addDays(m,6),inb=!!(t.start&&t.end&&t.start<=me&&t.end>=m);
       const bs=inb&&t.start>=m,be=inb&&t.end<=me,ph=weekPhase(m);
-      h+='<td class="yw'+(ph==='now'?' now':'')+'" style="--c:'+esc(t.color)+'" onclick="gotoWeek(\''+m+'\')"><div class="yb'+(inb?' band':'')+(bs?' bs':'')+(be?' be':'')+'">'
+      h+='<td class="yw'+(ph==='now'?' now':'')+'" style="--c:'+safeColor(t.color)+'" onclick="gotoWeek(\''+m+'\')"><div class="yb'+(inb?' band':'')+(bs?' bs':'')+(be?' be':'')+'">'
         +'<div class="cell" data-s="yc:'+esc(t.id)+':'+m+'"'+(ph==='now'?' data-live="1"':'')+'></div></div></td>';
     });
     h+='</tr>';
@@ -758,14 +761,14 @@ function tracksPanel(){
   const T=orderedTracks();
   let h='<div class="panel"><div class="sec-hd">Tracks</div>';
   T.forEach(t=>{
-    h+='<div class="tcard" style="--c:'+esc(t.color)+'"><div class="top"><span class="n">'+esc(t.name)+'</span><span class="num" data-s="tc:'+esc(t.id)+'" data-live="1"></span><button class="btn mini tg" onclick="toggleCol(\''+esc(t.id)+'\')">'+(isCollapsed(t)?'Show column':'Collapse')+'</button></div>'
+    h+='<div class="tcard" style="--c:'+safeColor(t.color)+'"><div class="top"><span class="n">'+esc(t.name)+'</span><span class="num" data-s="tc:'+esc(t.id)+'" data-live="1"></span><button class="btn mini tg" onclick="toggleCol('+jsa(t.id)+')">'+(isCollapsed(t)?'Show column':'Collapse')+'</button></div>'
       +'<div class="bar"><div data-bar="'+esc(t.id)+'"></div></div>'
       +'<div class="meta">'+(t.start&&t.end?'window '+esc(t.start)+' → '+esc(t.end):'no window')+(isCollapsed(t)?' · collapsed':'')+(t.issue?' · issue #'+esc(t.issue):'')+'</div>';
     if(editMode){
-      h+='<div class="ted"><input value="'+esc(t.name)+'" onchange="editTrack(\''+esc(t.id)+'\',\'name\',this.value)">'
-        +'<input type="date" value="'+esc(t.start||'')+'" onchange="editTrack(\''+esc(t.id)+'\',\'start\',this.value)">'
-        +'<input type="date" value="'+esc(t.end||'')+'" onchange="editTrack(\''+esc(t.id)+'\',\'end\',this.value)">'
-        +'<button class="btn mini" onclick="removeTrack(\''+esc(t.id)+'\')">Remove</button></div>';
+      h+='<div class="ted"><input value="'+esc(t.name)+'" onchange="editTrack('+jsa(t.id)+',\'name\',this.value)">'
+        +'<input type="date" value="'+esc(t.start||'')+'" onchange="editTrack('+jsa(t.id)+',\'start\',this.value)">'
+        +'<input type="date" value="'+esc(t.end||'')+'" onchange="editTrack('+jsa(t.id)+',\'end\',this.value)">'
+        +'<button class="btn mini" onclick="removeTrack('+jsa(t.id)+')">Remove</button></div>';
     }
     h+='</div>';
   });

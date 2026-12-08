@@ -358,7 +358,7 @@ function t0(){const d=new Date();d.setHours(0,0,0,0);return d;}
 function fmt(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function addD(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x;}
 function monday(d){return addD(d,-((d.getDay()+6)%7));}
-function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function nf(n){return Math.round(n).toLocaleString("es-ES");}
 function kgf(n,d=1){return (+n).toFixed(d).replace(".",",");}
 function sgn(n){return (n>0?"+":n<0?"−":"")+nf(Math.abs(n));}
@@ -473,7 +473,7 @@ function recoveryWeek(days){
 function rActs(e){
   const a=e?.activities||[];
   if(!a.length)return'<div class="empty">Día de descanso o sin registrar.</div>';
-  return a.map(x=>{const m=[];if(x.duration_min)m.push(x.duration_min+" min");if(x.distance_m)m.push(x.type==="swim"?nf(x.distance_m)+" m":(x.distance_m/1000).toFixed(1).replace(".",",")+" km");
+  return a.map(x=>{const m=[];if(x.duration_min)m.push(esc(x.duration_min)+" min");if(x.distance_m)m.push(x.type==="swim"?nf(x.distance_m)+" m":(x.distance_m/1000).toFixed(1).replace(".",",")+" km");
     return'<div class="row">'+chip(x.type)+'<div class="ai"><div class="an">'+esc(x.label||TNAME[x.type]||x.type)+'</div><div class="am">'+m.join(", ")+'</div></div><div class="ak">'+(x.kcal_out?'+'+nf(x.kcal_out):'')+'</div></div>';}).join("");
 }
 function rFood(e,ki){
@@ -497,7 +497,7 @@ function weightCard(end,days,title,sub){
   let h='<div class="card"><div class="ch"><span class="ct">'+title+'</span><span class="cs">'+(sub||'últimos '+days+' días')+'</span></div>';
   if(!pts.length){
     const all=allWeights(),last=all[all.length-1];
-    h+='<div class="empty">'+(last?'Sin pesajes en este periodo. El último: <b>'+kgf(last.w)+' kg</b> el '+last.date.split("-").reverse().slice(0,2).join("/")+'.':'Todavía no hay pesajes. Pésate por la mañana, en ayunas: llegará solo desde Apple Salud o díselo a Claude.')+(g?'<br>Objetivo: <b>'+g+' kg</b>.':'')+'</div></div>';
+    h+='<div class="empty">'+(last?'Sin pesajes en este periodo. El último: <b>'+kgf(last.w)+' kg</b> el '+last.date.split("-").reverse().slice(0,2).join("/")+'.':'Todavía no hay pesajes. Pésate por la mañana, en ayunas: llegará solo desde Apple Salud o díselo a Claude.')+(g?'<br>Objetivo: <b>'+esc(g)+' kg</b>.':'')+'</div></div>';
     return h;
   }
   const avg=pts.map(p=>{const w=pts.filter(q=>q.i<=p.i&&q.i>p.i-7);return{i:p.i,w:w.reduce((s,q)=>s+q.w,0)/w.length};});

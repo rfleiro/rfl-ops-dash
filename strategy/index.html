@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>strategy</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230D9488'/><polygon points='50,16 84,50 50,84 16,50' fill='white'/></svg>">
-<link rel="stylesheet" href="../shared/style.css?v=20261006-2230">
+<link rel="stylesheet" href="../shared/style.css?v=20261208-2300">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -144,7 +144,7 @@ const REPO_KEY  = 'dash:strategy:repo';
 const REPO_FALL = 'dash:ops:repo';
 let   REPO      = localStorage.getItem(REPO_KEY)||localStorage.getItem(REPO_FALL)||'';
 const DATAPATH = 'data/strategy.json';
-const BUILD    = '20261018-2130';
+const BUILD    = '20261208-2300';
 
 // ── Grant colours ─────────────────────────────────────────────────────────────
 const GC = {
@@ -175,18 +175,20 @@ function lineById(id){return (DATA&&DATA.lines||[]).find(l=>l.id===id)||null;}
 function lineChips(ids){
   if(!ids||!ids.length)return'';
   return ids.map(function(id){var l=lineById(id);
-    return l?`<span class="lchip" style="background:${l.color}" title="${esc(l.name)}">${esc(l.name)}</span>`:'';}).join('');
+    return l?`<span class="lchip" style="background:${safeColor(l.color)}" title="${esc(l.name)}">${esc(l.name)}</span>`:'';}).join('');
 }
 
 // ── Utils ─────────────────────────────────────────────────────────────────────
-function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(String(v??'')));}
+function safeColor(c){return /^(#[0-9a-f]{3,8}|[a-z]+|var\(--[\w-]+\))$/i.test(String(c))?c:'#9B9690';}
 function getPat(){return localStorage.getItem(PAT_KEY)||localStorage.getItem(PAT_FALL)||'';}
 function fmtEur(n){if(!n)return'\u2014';if(n>=1e6)return'\u20ac'+(n/1e6).toFixed(1)+'M';return'\u20ac'+Math.round(n/1e3)+'k';}
 function fmtDates(g){return((g.start||'').slice(0,7)||'?')+' \u2192 '+((g.end||'').slice(0,7)||'?');}
 function sClass(s){return({'ongoing':'ch-ongoing','done':'ch-done','not-started':'ch-not-started','blocked':'ch-blocked'})[s]||'ch-not-started';}
 function sLabel(s){return({'ongoing':'ongoing','done':'done','not-started':'not started','blocked':'blocked'})[s]||s||'?';}
 function chip(s,cls){return`<span class="chip ${esc(cls)}">${esc(s)}</span>`;}
-function schip(s){return`<span class="chip ${sClass(s)}">${sLabel(s)}</span>`;}
+function schip(s){return`<span class="chip ${sClass(s)}">${esc(sLabel(s))}</span>`;}
 
 // ── Render ────────────────────────────────────────────────────────────────────
 function render(){
@@ -350,8 +352,8 @@ function renderLines(grants){
     const order=[],grp={};
     hits.forEach(function(x){ if(!grp[x.g.id]){grp[x.g.id]=[];order.push(x.g);} grp[x.g.id].push(x); });
     const isOpen=!!LNEXP[L.id];
-    h+=`<div class="ln-card" style="--c:${L.color}">
-      <div class="ln-hdr" onclick="toggleLine('${esc(L.id)}')" style="cursor:pointer">
+    h+=`<div class="ln-card" style="--c:${safeColor(L.color)}">
+      <div class="ln-hdr" onclick="toggleLine(${jsa(L.id)})" style="cursor:pointer">
         <span class="ln-name">${esc(L.name)}</span>
         <span class="ln-count">${order.length} grant${order.length===1?'':'s'} \u00b7 ${hits.length} objective${hits.length===1?'':'s'} ${isOpen?'\u25be':'\u25b8'}</span>
       </div>
@@ -377,10 +379,10 @@ function grantCard(g){
   const isOpen=!!EXP[g.id];
   const stMap={'active':'ch-active','reporting':'ch-reporting','past':'ch-past','proposal':'ch-ongoing','commitment':'ch-commit'};
   return`<div class="gc${isOpen?' open':''}" style="--c:${color}">
-    <div class="gc-hdr" onclick="toggleGrant('${esc(g.id)}')">
+    <div class="gc-hdr" onclick="toggleGrant(${jsa(g.id)})">
       <div class="gc-dot"></div>
       <div class="gc-meta">
-        <div class="gc-short">${esc(g.shortname||g.id)}${chip(g.status||'',stMap[g.status]||'ch-past')}${g.role?chip(g.role,'ch-role'):''}${g.funded===false?chip('no funding','ch-unfunded'):''}${g.issue?`<a href="https://github.com/${esc(REPO)}/issues/${g.issue}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="font-size:10px;color:var(--accent);text-decoration:none;font-weight:500;margin-left:2px">#${g.issue} ↗</a>`:''}</div>
+        <div class="gc-short">${esc(g.shortname||g.id)}${chip(g.status||'',stMap[g.status]||'ch-past')}${g.role?chip(g.role,'ch-role'):''}${g.funded===false?chip('no funding','ch-unfunded'):''}${g.issue?`<a href="https://github.com/${esc(REPO)}/issues/${esc(g.issue)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="font-size:10px;color:var(--accent);text-decoration:none;font-weight:500;margin-left:2px">#${esc(g.issue)} ↗</a>`:''}</div>
         <div class="gc-full">${esc(g.title||'')}</div>
       </div>
       <span class="gc-chev">\u25b6</span>
@@ -391,7 +393,7 @@ function grantCard(g){
         <span><b>${fmtEur(g.amount_direct||0)}</b> direct</span>
         <span><b>${esc(g.agency||'')}</b></span>
         ${g.ref?`<span>${esc(g.ref)}</span>`:''}
-        ${g.issue?`<span><a href="https://github.com/${esc(REPO)}/issues/${g.issue}" target="_blank" rel="noopener">#${g.issue}</a></span>`:''}
+        ${g.issue?`<span><a href="https://github.com/${esc(REPO)}/issues/${esc(g.issue)}" target="_blank" rel="noopener">#${esc(g.issue)}</a></span>`:''}
       </div>
       ${g.note?`<div class="gnote">${esc(g.note)}</div>`:''}
       ${(g.partners||[]).length?`<div class="gpart"><b>WITH</b> ${esc((g.partners||[]).join(' \u00b7 '))}</div>`:''}

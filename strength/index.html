@@ -460,7 +460,7 @@ function specText(ex,sets){
 /*UI*/
 /* ===================== interfaz ===================== */
 const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S={
   site:SITES[LS.get("st_site","home")]?LS.get("st_site","home"):"home",
   mins:LS.get("st_mins",30),

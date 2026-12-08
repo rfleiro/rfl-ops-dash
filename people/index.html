@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>people</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237C3AED'/><text y='70' x='50' text-anchor='middle' font-size='56' font-family='sans-serif' font-weight='600' fill='white'>p</text></svg>">
-<link rel="stylesheet" href="../shared/style.css?v=20261006-2230">
+<link rel="stylesheet" href="../shared/style.css?v=20261208-2300">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -88,7 +88,7 @@ const REPO_KEY  = "dash:people:repo", REPO_FALL = "dash:ops:repo";
 let REPO = localStorage.getItem(REPO_KEY) || localStorage.getItem(REPO_FALL) || "";
 const CSVPATH = "data/people.csv";
 let GH_ISS = REPO ? "https://github.com/"+REPO+"/issues/" : "";
-const BUILD   = "20261104-0735";
+const BUILD   = "20261208-2300";
 
 let persons = [], selected = null, showAlumni = false;
 
@@ -112,6 +112,9 @@ function toTier(r) {
   if(r.includes("techni"))                                           return 5;
   return 6;
 }
+
+/* ── escaping: every CSV value goes through esc() before it reaches innerHTML ── */
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ── CSV parser ──────────────────────────────────────────── */
 function parseCsv(txt) {
@@ -207,7 +210,7 @@ function buildTimeline(ps) {
       const x1=tx(st.Start);
       const x2=Math.max(tx(st.End==="present"?todayStr:st.End),x1+3);
       const op=selected?(selected===p.name?1:.07):.68;
-      const nm=p.name.replace(/"/g,"&quot;");
+      const nm=esc(p.name);
       s+=`<rect class="tl-bar" data-name="${nm}" x="${x1.toFixed(1)}" y="${y.toFixed(1)}" width="${(x2-x1).toFixed(1)}" height="${BAR}" rx="${BAR/2}" fill="${color}" style="opacity:${op};cursor:pointer;transition:opacity .18s"/>`;
     });
   });
@@ -222,23 +225,23 @@ function fmt(d){
   if(!d||d==="-"||d==="") return "";
   if(d==="present") return "present";
   const [y,m]=d.split("-");
-  return `${MONTHS[+m-1]} ${y}`;
+  return esc(`${MONTHS[+m-1]} ${y}`);
 }
 
 /* ── card HTML ───────────────────────────────────────────── */
 function cardHTML(p){
   const tags=[p.proj1,p.proj2].filter(t=>t&&t!=="-"&&t!=="");
-  return `<div class="card${selected===p.name?" sel":""}${!p.isCurrent&&!p.isFuture?" alum":""}" data-name="${p.name}">
-  <div class="cn">${p.name}${p.isFuture?`<span class="joining">joining ${fmt(p.startDate)}</span>`:""}</div>
-  <div class="cr">${p.role}</div>
-  ${p.path?`<div class="cpath">${p.path}</div>`:""}
-  ${p.focus&&p.focus!=="-"?`<div class="cfocus">${p.focus}</div>`:""}
-  ${tags.length?`<div class="ctags">${tags.map(t=>`<span class="ctag">${t}</span>`).join("")}</div>`:""}
-  ${p.notes&&p.notes!=="-"?`<div class="cnote">&#9888; ${p.notes}</div>`:""}
-  ${!p.isCurrent&&!p.isFuture&&p.whereNext&&p.whereNext!=="-"?`<div class="cwhere">&#8594; ${p.whereNext}</div>`:""}
+  return `<div class="card${selected===p.name?" sel":""}${!p.isCurrent&&!p.isFuture?" alum":""}" data-name="${esc(p.name)}">
+  <div class="cn">${esc(p.name)}${p.isFuture?`<span class="joining">joining ${fmt(p.startDate)}</span>`:""}</div>
+  <div class="cr">${esc(p.role)}</div>
+  ${p.path?`<div class="cpath">${esc(p.path)}</div>`:""}
+  ${p.focus&&p.focus!=="-"?`<div class="cfocus">${esc(p.focus)}</div>`:""}
+  ${tags.length?`<div class="ctags">${tags.map(t=>`<span class="ctag">${esc(t)}</span>`).join("")}</div>`:""}
+  ${p.notes&&p.notes!=="-"?`<div class="cnote">&#9888; ${esc(p.notes)}</div>`:""}
+  ${!p.isCurrent&&!p.isFuture&&p.whereNext&&p.whereNext!=="-"?`<div class="cwhere">&#8594; ${esc(p.whereNext)}</div>`:""}
   <div class="cfoot">
     <span class="cdates">${fmt(p.startDate)} – ${p.isCurrent?"present":fmt(p.endDate)}</span>
-    ${p.issue?`<a class="cissue" href="${GH_ISS}${p.issue}" target="_blank">#${p.issue}</a>`:""}
+    ${p.issue?`<a class="cissue" href="${esc(GH_ISS+p.issue)}" target="_blank" rel="noopener">#${esc(p.issue)}</a>`:""}
   </div>
 </div>`;
 }
@@ -302,8 +305,8 @@ function showSetup(err){
 <div class="setup">
   <h1>people</h1>
   <p>Enter the data repo and a GitHub PAT with <strong>Contents: Read</strong> access to it.</p>
-  ${err?`<p style="color:var(--danger);font-size:12px;margin-bottom:12px">${err}</p>`:""}
-  <input type="text" id="ri" placeholder="owner/repo" value="${(REPO||"").replace(/"/g,"&quot;")}" autocomplete="off" spellcheck="false" style="margin-bottom:8px">
+  ${err?`<p style="color:var(--danger);font-size:12px;margin-bottom:12px">${esc(err)}</p>`:""}
+  <input type="text" id="ri" placeholder="owner/repo" value="${esc(REPO)}" autocomplete="off" spellcheck="false" style="margin-bottom:8px">
   <input type="password" id="pi" placeholder="github_pat_&hellip;" autocomplete="off">
   <button class="btn btn-p" style="width:100%;justify-content:center" id="conn-btn">Connect</button>
 </div>`;
@@ -349,7 +352,7 @@ document.addEventListener("click",e=>{
     selected=selected===name?null:name;
     updateHL();
     if(selected){
-      const c=document.querySelector(`.card[data-name="${name}"]`);
+      const c=document.querySelector(`.card[data-name="${CSS.escape(name)}"]`);
       if(c) setTimeout(()=>c.scrollIntoView({behavior:"smooth",block:"nearest"}),40);
     }
   } else if(card){
@@ -368,7 +371,7 @@ document.addEventListener("mousemove",e=>{
   if(bar&&persons.length){
     const p=persons.find(p=>p.name===bar.dataset.name);
     if(p){
-      tip.innerHTML=`<b>${p.name}</b> &middot; ${p.role}<br>${fmt(p.startDate)} &ndash; ${p.isCurrent?"present":fmt(p.endDate)}`;
+      tip.innerHTML=`<b>${esc(p.name)}</b> &middot; ${esc(p.role)}<br>${fmt(p.startDate)} &ndash; ${p.isCurrent?"present":fmt(p.endDate)}`;
       tip.style.display="block";
       tip.style.left=(e.clientX+14)+"px";
       tip.style.top =(e.clientY-8)+"px";

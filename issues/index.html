@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Issues — rfl-ops</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563EB'/><text x='50' y='68' font-size='56' text-anchor='middle' fill='white'>📋</text></svg>">
-<link rel="stylesheet" href="../shared/style.css?v=20261006-2230">
+<link rel="stylesheet" href="../shared/style.css?v=20261208-2300">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -366,7 +366,7 @@ window.addEventListener('unhandledrejection', function(e) {
 });
 'use strict';
 
-const BUILD = '20261018-2130';
+const BUILD = '20261208-2300';
 const API   = 'https://api.github.com';
 const ID    = 'issues';
 
@@ -410,7 +410,7 @@ function esc(s) {
 function fd(d) {
   if(!d) return '';
   var p = String(d).split('-');
-  return p[2] + '/' + p[1];
+  return esc(p[2] + '/' + p[1]);
 }
 function addDays(dateStr, n) {
   var dt = new Date(dateStr + 'T00:00:00');
