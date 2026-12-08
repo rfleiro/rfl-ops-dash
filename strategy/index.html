@@ -145,30 +145,11 @@ const REPO_KEY  = 'dash:strategy:repo';
 const REPO_FALL = 'dash:ops:repo';
 let   REPO      = localStorage.getItem(REPO_KEY)||localStorage.getItem(REPO_FALL)||'';
 const DATAPATH = 'data/strategy.json';
-const BUILD    = '20261208-2300';
+const BUILD    = '20261208-2359';
 
-// ── Grant colours ─────────────────────────────────────────────────────────────
-const GC = {
-  'AECC25-TDP2': '#7C3AED',
-  'PN24':        '#0D9488',
-  'CH24':        '#2563EB',
-  'CI24':        '#D97706',
-  'CONSINV24':   '#EA580C',
-  'PN20':        '#65A30D',
-  'PN17':        '#9B9690',
-  'PROTDESIGN-CM':'#DB2777',
-  'ERC-PoC-MDK': '#4F46E5',
-  'GCN2':        '#B45309',
-};
-function gcol(id){return GC[id]||'#9B9690';}
-
-// ── Theme categories ──────────────────────────────────────────────────────────
-const THEME_CATS = [
-  {label:'Targets',      keys:['Pol\u03b3','Twinkle','mtDNA-replisome','TDP2','MDK','RUVBL1/2','C13','shelterin','telomere']},
-  {label:'Methods',      keys:['cryo-EM','CRISPR','AI-design','BinderFlow','mini-binders','optical-tweezers','complexome','drug-screening','BLI','crystallography']},
-  {label:'Translation',  keys:['delivery','xenografts','diagnostics','spin-off','IP','training']},
-  {label:'Disease',      keys:['cancer','melanoma','neurology','immunotherapy']},
-];
+// ── Grant colours and theme categories: both come from data/strategy.json ──
+function gcol(id){var g=(DATA&&DATA.grants||[]).find(x=>x.id===id);return g&&g.color?safeColor(g.color):'#9B9690';}
+function themeCats(){return (DATA&&DATA.theme_cats||[]).filter(c=>c&&Array.isArray(c.keys));}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let DATA=null, TAB='timeline', EXP={}, SHOW_PAST=false, LNEXP={}, SHOW_DETAIL=false;
@@ -444,9 +425,9 @@ function objList(objs){
 function renderThemes(grants){
   const map={};
   grants.forEach(g=>(g.themes||[]).forEach(t=>{(map[t]=map[t]||[]).push(g);}));
-  const all=new Set(THEME_CATS.flatMap(c=>c.keys));
+  const all=new Set(themeCats().flatMap(c=>c.keys));
   let h=`<p style="font-size:12px;color:var(--text-2);margin-bottom:18px;line-height:1.6">Where grants converge reveals the lab\u2019s scientific core. Active grants are shown solid; past are dimmed.</p>`;
-  THEME_CATS.forEach(cat=>{
+  themeCats().forEach(cat=>{
     const present=cat.keys.filter(k=>map[k]);
     if(!present.length)return;
     h+=`<div class="theme-sec"><div class="theme-sec-hd">${esc(cat.label)}</div>`;
