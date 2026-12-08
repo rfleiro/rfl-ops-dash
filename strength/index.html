@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
-<title>fuerza · rafa</title>
+<title>fuerza</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💪</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -164,16 +164,25 @@ const LS={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 };
+/* Sitios propios y reglas personales: vienen de fitness/dash.json del repositorio de datos (ver applyCfg). */
 const DEFSITES={
-  home:{n:"Casa (Coruña)",d:"Calle de 15 m para correr con cuesta suave (cemento), cajón pliométrico, barra de dominadas, TRX, gomas cortas (rodillas, tobillos), gomas largas (columna o barra alta), gomas abiertas (gestos de nadador), cuerda de saltar, kettlebell de 10 kg, mancuernas de 2 y 5 kg, banco romano y esterilla.",t:["mat","band","mini","open","db","kb","roman","step","box","pullup","trx","rope","outdoor"]},
-  madrid:{n:"Madrid",d:"Una mancuerna, kettlebell y esterilla.",t:["mat","db","kb"]},
+  home:{n:"Casa",d:"",t:["mat"]},
   gym:{n:"Gimnasio",d:"Gimnasio: mancuernas, kettlebells, banco, escalón, poleas, TRX, barra de dominadas y gomas.",t:["mat","band","mini","db","kb","bench","step","pullup","trx","cable"]}
 };
 const SV=2;
 if(LS.get("st_sv",0)<SV){LS.set("st_sites",{});LS.set("st_sv",SV);}
-const SITES=Object.assign({},DEFSITES,LS.get("st_sites",{}));
+const SITES={};
+let CFG={};
+function applyCfg(c){
+  CFG=c&&typeof c==="object"?c:{};
+  const own={},src=CFG.sites||{};
+  Object.keys(src).forEach(k=>{const v=src[k];if(v&&v.n&&Array.isArray(v.t))own[k]=v;});
+  Object.keys(SITES).forEach(k=>delete SITES[k]);
+  Object.assign(SITES,{home:DEFSITES.home},own,{gym:own.gym||DEFSITES.gym},LS.get("st_sites",{}));
+}
+applyCfg(LS.get("st_cfg",null));
 
-/* Biblioteca de FamilyOps/fitness/rafa/strength/library.md (fase 1) + extras marcados con x:1.
+/* Biblioteca de ejercicios. Los extras van marcados con x:1.
    Estrés por zona: 0 no carga, 1 carga suave, 2 carga notable.
    Con molestia solo se admite estrés 0-1 en esa zona; con dolor, solo 0.
    Claves: l lumbar, s hombro, k rodilla, h cadera, a aquiles, n cuello, e codo o muñeca. */
@@ -227,7 +236,7 @@ X("broad","Salto horizontal (broad jump)","power","outdoor","r",3,4,75,"l1 k2 a2
 X("boxjump","Salto al cajón","power","box","r",3,5,75,"l1 k2 a2","Sube saltando y baja andando para ahorrar impacto.");
 X("sprint","Sprint corto en cuesta","power","outdoor","t",6,12,75,"l1 k1 h2 a2","Al 90 %, tras un calentamiento completo y nunca con fatiga previa. Vuelve andando.");
 X("kbpower","Swing potente","power","kb","r",3,6,60,"l2 h1 a1","Series cortas con máxima intención.");
-/* extras que no están en library.md (por el material que tienes) */
+/* extras (por el material disponible) */
 X("swimband","Gesto de nadador con goma abierta","prehab","open","r",3,12,40,"s1","Reproduce la entrada y el agarre de la brazada con control. Codo alto y sin encoger el hombro.",{x:1});
 X("exrot","Rotación externa con goma","prehab","open|band","r",3,12,40,"","Codo pegado al costado y gira solo el antebrazo hacia fuera, lento.",{uni:1,x:1});
 X("minibridge","Puente de glúteo con goma corta","glute","mini","r",3,12,45,"l1","Goma sobre las rodillas: empuja las rodillas hacia fuera mientras subes. Pausa de 2 s arriba.",{x:1});
@@ -404,7 +413,9 @@ function pickWarm(have,pain,focus,nW,power){
 function generate(o){
   const pain=o.eff||o.pain,have=haveSet(o.tags),recent=new Set(LS.get("st_hist",[]));
   const m=o.mins,budget=m*60,focus=o.focus;
-  const soft=pain.lumbar>=2;
+  /* sin ajustes propios, cualquier zona con dolor hace la sesión suave */
+  const areas=CFG.soft&&Array.isArray(CFG.soft.areas)?CFG.soft.areas:Object.keys(pain);
+  const soft=areas.some(a=>pain[a]>=2);
   const nW=m<=15?2:m<=20?3:m<=30?4:5,nC=m<=15?1:m<=30?2:3;
   const s={o,warm:[],cool:[],blocks:[],est:0,soft,power:null,noPower:""};
   if(o.power){
@@ -547,6 +558,19 @@ async function loadRecent(){
     const el=$("#recent");if(el&&S.view==="setup")el.innerHTML=recentHtml();
   }catch(e){}
 }
+async function loadCfg(){
+  const tok=localStorage.getItem("rh_token"),repo=localStorage.getItem("rh_repo");
+  if(!tok||!repo)return;
+  try{
+    const r=await fetch("https://api.github.com/repos/"+repo+"/contents/fitness/dash.json",{headers:{Authorization:"Bearer "+tok,"X-GitHub-Api-Version":"2022-11-28"},cache:"no-store"});
+    if(!r.ok)return;
+    const j=await r.json();
+    const c=JSON.parse(new TextDecoder("utf-8").decode(Uint8Array.from(atob(j.content.replace(/\n/g,"")),c=>c.charCodeAt(0))));
+    LS.set("st_cfg",c);applyCfg(c);
+    const want=LS.get("st_site","home");if(SITES[want])S.site=want;else if(!SITES[S.site])S.site="home";
+    if(S.view==="setup"&&!S.edit)renderSetup();
+  }catch(e){}
+}
 function detectDraft(){
   detect(S.draft.d).forEach(k=>{if(!S.draft.t.includes(k))S.draft.t.push(k);});
   const c=$("#edchips");if(c)c.innerHTML=eqChipsEd();
@@ -558,7 +582,7 @@ function renderPreview(){
   let w="";
   if(o.fatigue)w+='<div class="warn a">Por la carga reciente evito las bisagras con carga fuertes y la explosividad.</div>';
   else if(o.power&&!s.power)w+='<div class="warn n">Hoy sin explosividad '+esc(s.noPower)+".</div>";
-  if(s.soft)w+='<div class="warn r">Con dolor lumbar la sesión es suave: 2 series y solo ejercicios que no cargan la espalda. Si el dolor baja por la pierna, hormiguea o no cede, mejor no entrenar y comentarlo con tu fisio o médico.</div>';
+  if(s.soft)w+='<div class="warn r">'+esc((CFG.soft&&CFG.soft.warn)||"Con dolor la sesión es suave: 2 series y solo ejercicios que no cargan la zona. Si el dolor se irradia, hormiguea o no cede, mejor no entrenar y comentarlo con tu fisio o médico.")+'</div>';
   else if(pain.some(a=>o.pain[a[0]]===2))w+='<div class="warn r">Evito los ejercicios que cargan las zonas con dolor. Si el dolor aumenta durante la sesión, para.</div>';
   else if(pain.length)w+='<div class="warn a">Con molestia en '+esc(pain.map(a=>a[1].toLowerCase()).join(", "))+' he quitado los ejercicios más exigentes para esa zona. Mantén el control y para si aumenta.</div>';
   if(!s.blocks.length){
@@ -702,7 +726,7 @@ function act(t,v){
     case "site":S.site=v;S.edit=false;LS.set("st_site",v);renderSetup();break;
     case "edit":S.edit=!S.edit;if(S.edit){const s=SITES[S.site];S.draft={d:s.d||"",t:s.t.slice()};}renderSetup();break;
     case "tog":{const i=S.draft.t.indexOf(v);if(i<0)S.draft.t.push(v);else S.draft.t.splice(i,1);$("#edchips").innerHTML=eqChipsEd();break;}
-    case "save":SITES[S.site]=Object.assign({},SITES[S.site],{d:S.draft.d.trim(),t:S.draft.t.slice()});LS.set("st_sites",SITES);S.edit=false;renderSetup();toast("Equipamiento guardado");break;
+    case "save":SITES[S.site]=Object.assign({},SITES[S.site],{d:S.draft.d.trim(),t:S.draft.t.slice()});{const own=LS.get("st_sites",{});own[S.site]=SITES[S.site];LS.set("st_sites",own);}S.edit=false;renderSetup();toast("Equipamiento guardado");break;
     case "mins":S.mins=+v;paintTimes();break;
     case "cm":{const n=parseInt(v,10);if(n>=10&&n<=120){S.mins=n;paintTimes();}break;}
     case "pain":S.pain[v]=(S.pain[v]+1)%3;$("#pain").innerHTML=painHtml();break;
@@ -738,6 +762,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 initTheme();
 render();
 loadRecent();
+loadCfg();
 </script>
 </body>
 </html>

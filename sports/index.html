@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
-<title>sports · rafa</title>
+<title>sports</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏊</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -119,14 +119,14 @@ td.nm{white-space:normal;min-width:9rem}
 <div id="app" style="display:none">
   <div class="hdr"><div class="hdr-in">
     <a class="back" href="../" aria-label="Volver a dashboards">‹<span>&nbsp;dashboards</span></a>
-    <div class="hdr-title">sports <span>rafa</span></div>
+    <div class="hdr-title">sports</div>
     <button class="tbtn" onclick="toggleTheme()" aria-label="Cambiar tema" id="themeBtn">◐</button>
   </div>
   <div class="tabsrow"><div class="tabs" role="tablist" id="tabs"></div></div></div>
   <div class="wrap"><div id="content"><div class="empty">Cargando…</div></div></div>
 </div>
 <script>
-let REPO=localStorage.getItem("rh_repo")||"";const SPATH="sports/strava.json",HPATH="health/data.json";
+let REPO=localStorage.getItem("rh_repo")||"";const SPATH="sports/strava.json",HPATH="health/data.json",CPATH="fitness/dash.json";let GOAL="";
 const APRIL=["2026-04-01","2026-04-30"];
 const SMAP={Swim:"swim",Run:"run",TrailRun:"run",VirtualRun:"run",WeightTraining:"strength",Workout:"strength",Crossfit:"strength",Yoga:"strength",Ride:"ride",VirtualRide:"ride",GravelRide:"ride",MountainBikeRide:"ride",EBikeRide:"ride",Walk:"walk",Hike:"walk"};
 const TNAME={swim:"natación",run:"carrera",strength:"fuerza",ride:"bici",walk:"caminar"};
@@ -187,6 +187,7 @@ async function load(){
       }));
     }catch(e){console.warn("health no disponible",e);}
     A.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+    try{const c=await getJSON(CPATH);GOAL=(c&&c.strength_goal)||"";}catch(e){console.warn("ajustes no disponibles",e);}
   }catch(e){
     console.error(e);A=[];
     c.innerHTML='<div class="err">No se pudieron cargar los datos. '+esc(e.message)+'<br><a href="#" onclick="localStorage.removeItem(\'rh_token\');location.reload()">Conectar con otro token</a></div>';
@@ -321,7 +322,7 @@ function strengthView(){
   const wk={};R.forEach(a=>{const k=ymd(monday(pd(a.date)));wk[k]=(wk[k]||0)+1;});
   const days=last?dd(last.date,t):null;
   let h='<div class="g3"><div class="kpi"><div class="kl"><i style="background:var(--st-c)"></i>última sesión</div><div class="kv">'+(days==null?"—":days)+'</div><div class="ku">días'+(last?" · "+fd(last.date):"")+'</div></div>'
-   +'<div class="kpi"><div class="kl">sesiones · 28 días</div><div class="kv">'+win(ymd(addD(pd(t),-27)),t,"strength").n+'</div><div class="ku">objetivo: proteger la zona lumbar</div></div>'
+   +'<div class="kpi"><div class="kl">sesiones · 28 días</div><div class="kv">'+win(ymd(addD(pd(t),-27)),t,"strength").n+'</div><div class="ku">'+(GOAL?'objetivo: '+esc(GOAL):'')+'</div></div>'
    +'<div class="kpi"><div class="kl">total desde marzo</div><div class="kv">'+R.length+'</div><div class="ku">'+n1(R.reduce((s,a)=>s+a.min,0)/60)+' h</div></div></div>';
   h+='<div class="card"><div class="ch"><div class="ct">Registro de fuerza</div><div class="cs">Strava + sesiones manuales de health</div></div><div class="tw">'+(R.length?table(R,[C.date,C.name,C.min,C.effort,C.kcal],false):'<div class="empty">Sin sesiones de fuerza.</div>')+'</div></div>';
   return h;
