@@ -42,7 +42,7 @@ window.DashCore = (function(){
 
 
 const API = "https://api.github.com";
-const BUILD = "20261208-2300";
+const BUILD = "20261208-2341";
 
 let M       = null;
 let REPO    = "";
@@ -177,7 +177,7 @@ function eff(n){
   FIELDS.forEach(function(f){
     if(!(f in l)) return;
     const v = l[f];
-    if(v === false || v === null || v === "") delete out[f];
+    if(v === false || v === null) delete out[f];
     else out[f] = v;
   });
   return out;
@@ -249,7 +249,7 @@ function localCount(){
     FIELDS.forEach(function(f){
       if(!(f in l)) return;
       const v = l[f], had = (f in j);
-      if(v === false || v === null || v === ""){ if(had) n++; }
+      if(v === false || v === null){ if(had) n++; }
       else if(j[f] !== v) n++;
     });
   });
@@ -418,7 +418,7 @@ function mergeLocalInto(j){
     FIELDS.forEach(function(f){
       if(!(f in src)) return;
       const v = src[f];
-      if(v === false || v === null || v === "") delete dst[f];
+      if(v === false || v === null) delete dst[f];
       else dst[f] = v;
     });
     if(Object.keys(dst).length) j.changes[key] = dst; else delete j.changes[key];
@@ -659,7 +659,7 @@ function saveNtLog(cid_val){
 function saveNtDate(cid_val){
   const rv = (document.getElementById("ndt-" + cid_val)||{value:""}).value;
   const dv = (document.getElementById("ndl-" + cid_val)||{value:""}).value;
-  ensureNtLocal(cid_val, function(t){ if(rv) t.due = rv; if(dv) t.deadline = dv; });
+  ensureNtLocal(cid_val, function(t){ t.due = rv || null; t.deadline = dv || null; });
   panels["nt-" + cid_val] = {};
   saveLocal(); render();
 }
@@ -688,7 +688,9 @@ function saveDate(n){
   const rv=document.getElementById("dt-"+n).value;
   const dv=document.getElementById("dl-"+n).value;
   panels[n]={};
-  setCh(n,{reminder: rv || false, deadline: dv || false});
+  const item = ((BRIEF && BRIEF.items) || []).find(function(i){ return i.number===n; }) || {};
+  // an emptied field clears the issue's date if it had one, else just drops the queued change
+  setCh(n,{reminder: rv || ((item.reminder||item.due) ? "" : false), deadline: dv || (item.deadline ? "" : false)});
 }
 
 // ── config ───────────────────────────────────────────────────────────────────
@@ -740,15 +742,15 @@ function renderModal(){
 // ── render ───────────────────────────────────────────────────────────────────
 function card(item){
   const n=item.number, c=eff(n), l=lch(n), p=panels[n]||{};
-  const dd=c.reminder||item.reminder||item.due, dcs=dc(dd), done=!!c.done;
-  const ddl=c.deadline||item.deadline;
+  const dd="reminder" in c ? c.reminder : (item.reminder||item.due), dcs=dc(dd), done=!!c.done;
+  const ddl="deadline" in c ? c.deadline : item.deadline;
   const isTask=item.type==="task", isPerson=item.type==="person", isThread=item.type==="thread";
   const dlabel = isPerson ? M.dateField.person : M.dateField.default;
   // is any part of this card's state still only on this device?
   const unsaved = FIELDS.some(function(f){
     if(!(f in l)) return false;
     const v=l[f], j=jch(n);
-    return (v===false||v===null||v==="") ? (f in j) : (j[f] !== v);
+    return (v===false||v===null) ? (f in j) : (j[f] !== v);
   });
   const star = isStarred(n);
   const snz  = isSnoozed(n);
@@ -789,7 +791,7 @@ function card(item){
     if(hasSubs && !subCol){
       h2 += "<div class='sub-list'>";
       confirmed.filter(function(s){ return !eff(s.number).done; }).forEach(function(s){
-        const sc=eff(s.number), sdone=!!sc.done, sdd=sc.reminder||s.due, sdcs=dc(sdd);
+        const sc=eff(s.number), sdone=!!sc.done, sdd="reminder" in sc ? sc.reminder : s.due, sdcs=dc(sdd);
         h2 += "<div class='sub-item"+(sdone?" done":"")+"'>"
           + "<button class='act"+(sdone?" on-green":"")+" ' onclick='event.stopPropagation();DashCore.setCh("+s.number+",{done:"+(!sdone)+"})'  title='"+(sdone?"Undo":"Done")+"'>" + IC.check + "</button>"
           + "<span class='sub-title"+(sdone?" struck":"")+"'>" + esc(s.title) + "</span>"
@@ -832,6 +834,8 @@ function card(item){
     + (item.priority ? "<span class='tag tag-pri "+esc(String(item.priority).toLowerCase())+"'>"+esc(item.priority)+"</span>" : "")
     + (dd?"<span class='chip "+dcs+"'>"+(dcs==="overdue"?"overdue · ":"")+fd(dd)+(c.reminder?" \u2713":"")+"</span>":"")
     + (ddl?"<span class='chip dl "+dc(ddl)+"'>deadline "+fd(ddl)+(c.deadline?" \u2713":"")+"</span>":"")
+    + (c.reminder===""?"<span class='chip'>no reminder \u2713</span>":"")
+    + (c.deadline===""?"<span class='chip'>no deadline \u2713</span>":"")
     + (c.log?"<span class='chip logged'>"+IC.msg+" note</span>":"")
     + (unsaved?"<span class='chip unsaved'>unsaved</span>":(Object.keys(c).length?"<span class='chip queued'>queued</span>":""))
     + "</div>"
