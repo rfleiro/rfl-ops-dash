@@ -212,7 +212,7 @@ async function fetchData(pat){
     const res=await fetch(url,{headers:{'Authorization':`token ${pat}`,'Accept':'application/vnd.github.v3+json'}});
     if(!res.ok)throw new Error('HTTP '+res.status);
     const j=await res.json();
-    DATA=JSON.parse(atob(j.content.replace(/\n/g,'')));
+    DATA=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))));
     render();
   }catch(e){
     document.getElementById('app').innerHTML=`<div class="spin">Failed to load: ${esc(String(e))}<br><br><button class="btn" onclick="localStorage.removeItem('${PAT_KEY}');DATA=null;render()">Clear token</button></div>`;
