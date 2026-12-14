@@ -42,7 +42,7 @@ window.DashCore = (function(){
 
 
 const API = "https://api.github.com";
-const BUILD = "20261208-2341";
+const BUILD = "20261214-0700";
 
 let M       = null;
 let REPO    = "";
@@ -825,7 +825,7 @@ function card(item){
     + "<div class='card-row'><span class='card-title"+(done?" struck":"")+"'>"+(REPO?"<a class='card-num' href='https://github.com/"+esc(REPO)+"/issues/"+n+"' target='_blank' rel='noopener'>#"+n+"</a>":"<span class='card-num'>#"+n+"</span>")+esc(item.title)+"</span><div class='acts'>"
     + "<button class='act"+(star?" on-star":"")+"' onclick='DashCore.toggleStar("+n+")' title='"+(star?"Unstar":"Star \u2014 mark as important or active")+"'>"+(star?IC.starOn:IC.star)+"</button>"
     + "<button class='act"+(snz?" on-snz":"")+"' onclick='DashCore.toggleSnooze("+n+")' title='"+(snz?"Un-snooze \u2014 bring back to list":"Snooze \u2014 hide for the rest of today")+"'>"+(snz?IC.moonOn:IC.moon)+"</button>"
-    + ((isTask||isThread)?"<button class='act"+(done?" on-green":"")+"' onclick='DashCore.setCh("+n+",{done:"+(!done)+"})' title='"+(done?(isThread?"Reopen":"Undo"):(isThread?"Close":"Done"))+"'>"+IC.check+"</button>":"")
+    + ((isTask||isThread||isPerson)?"<button class='act"+(done?" on-green":"")+"' onclick='DashCore.setCh("+n+",{done:"+(!done)+"})' title='"+(done?(isTask?"Undo":"Reopen"):(isTask?"Done":"Close"))+"'>"+IC.check+"</button>":"")
     + "<button class='act"+(p.log?" on":"")+(c.log&&!p.log?" on-green":"")+"' onclick='DashCore.toggleP("+n+",\"log\")' title='Log a note'>"+IC.msg+"</button>"
     + "<button class='act"+(p.date?" on":"")+"' onclick='DashCore.toggleP("+n+",\"date\")' title='"+dlabel+"'>"+IC.cal+"</button>"
     + (safeUrl(item.url)?"<a class='act' href='"+esc(safeUrl(item.url))+"' target='_blank' rel='noopener' title='GitHub'>"+IC.ext+"</a>":"")
