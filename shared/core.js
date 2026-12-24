@@ -42,7 +42,7 @@ window.DashCore = (function(){
 
 
 const API = "https://api.github.com";
-const BUILD = "20261224-1415";
+const BUILD = "20261224-1625";
 
 let M       = null;
 let REPO    = "";
@@ -527,9 +527,36 @@ function findOrphans(){
   });
   ORPHANS.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
 }
-function adoptOrphans(){
+// One line per old edit, so nothing is added without being seen first.
+function orphanLines(o){
+  const d = o.data || {}, out = [];
+  const title = function(n){
+    const it = ((BRIEF && BRIEF.items) || []).find(function(x){ return String(x.number) === String(n); });
+    return "#" + (parseInt(n,10)||0) + (it ? " " + String(it.title||"") : "");
+  };
+  const cutTxt = function(t){ t = String(t == null ? "" : t); return t.length > 80 ? t.slice(0,80) + "\u2026" : t; };
+  Object.keys(d.ch||{}).forEach(function(n){
+    const c = d.ch[n] || {}, parts = [];
+    if("done" in c) parts.push(c.done ? "mark as done" : "undo done");
+    if("log" in c && c.log) parts.push("log: " + cutTxt(c.log));
+    if("reminder" in c) parts.push(c.reminder ? "reminder " + c.reminder : "clear reminder");
+    if("deadline" in c) parts.push(c.deadline ? "deadline " + c.deadline : "clear deadline");
+    const tk = Object.keys(c.tasks||{});
+    if(tk.length) parts.push("tick or untick " + tk.length + " subtask" + (tk.length===1?"":"s") + ": " + cutTxt(tk.join(", ")));
+    if(parts.length) out.push(title(n) + " \u2014 " + parts.join("; "));
+  });
+  (d.nt||[]).forEach(function(t){ out.push("New item: " + cutTxt(t && t.title)); });
+  (d.bd||[]).forEach(function(b){ out.push("Note: " + cutTxt(b && b.text)); });
+  const nib = Object.keys(d.ib||{}).length;
+  if(nib) out.push(nib + " inbox decision" + (nib===1?"":"s") + " (kept only for items still in today\u2019s inbox)");
+  return out;
+}
+// Old edits are added only for the one date whose button was pressed.
+function adoptOrphans(date){
   const ids = inboxItems().map(function(x){ return x.id; });
-  ORPHANS.forEach(function(o){
+  const take = ORPHANS.filter(function(o){ return o.date === String(date); });
+  if(!take.length) return;
+  take.forEach(function(o){
     const d = o.data;
     // an edit made today on the same field wins over the older one
     Object.keys(d.ch||{}).forEach(function(k){ S.ch[k] = Object.assign({}, d.ch[k], S.ch[k]||{}); });
@@ -539,15 +566,16 @@ function adoptOrphans(){
     Object.keys(d.ib||{}).forEach(function(id){ if(ids.indexOf(id) >= 0 && !(id in S.ib)) S.ib[id] = d.ib[id]; });
   });
   saveLocal();                               // stored under today's key before the old keys go
-  ORPHANS.forEach(function(o){ lsDel(o.key); });
-  ORPHANS = [];
-  render();
-  if(!offline && !saving) push(true);
+  take.forEach(function(o){ lsDel(o.key); });
+  ORPHANS = ORPHANS.filter(function(o){ return take.indexOf(o) < 0; });
+  render();                                  // they now count as unsaved edits; Save sends them
 }
-function dropOrphans(){
-  if(!confirm("Discard these unsaved edits? This cannot be undone.")) return;
-  ORPHANS.forEach(function(o){ lsDel(o.key); });
-  ORPHANS = [];
+function dropOrphans(date){
+  const take = ORPHANS.filter(function(o){ return o.date === String(date); });
+  if(!take.length) return;
+  if(!confirm("Discard the old edits from "+date+"? This cannot be undone.")) return;
+  take.forEach(function(o){ lsDel(o.key); });
+  ORPHANS = ORPHANS.filter(function(o){ return take.indexOf(o) < 0; });
   render();
 }
 
@@ -1141,13 +1169,13 @@ function render(){
     h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>The journal still holds entries from "+esc(J_STALE)
        + " that have not been applied. Saving is paused so they are not overwritten: run end of day in chat first."
        + " Edits you make here are kept on this device.</span></div>";
-  if(ORPHANS.length){
-    const on = ORPHANS.reduce(function(a,o){ return a + o.n; }, 0);
-    h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>"+on+" edit"+(on===1?"":"s")+" made on this device under the brief of "
-       + esc(ORPHANS.map(function(o){ return o.date; }).join(", "))+" "+(on===1?"was":"were")+" never saved.</span>"
-       + "<button class='btn' onclick='DashCore.adoptOrphans()'>Add to today</button>"
-       + "<button class='btn' onclick='DashCore.dropOrphans()'>Discard</button></div>";
-  }
+  ORPHANS.forEach(function(o){
+    h += "<div class='warn'>"+IC.warn+"<span style='flex:1'><b>Old edits from "+esc(o.date)+", never saved from this device.</b>"
+       + " Nothing is sent unless you add them."
+       + "<ul class='orph'>"+orphanLines(o).map(function(l){ return "<li>"+esc(l)+"</li>"; }).join("")+"</ul></span>"
+       + "<button class='btn' onclick='DashCore.adoptOrphans("+jsa(o.date)+")'>Add these</button>"
+       + "<button class='btn' onclick='DashCore.dropOrphans("+jsa(o.date)+")'>Discard</button></div>";
+  });
   meta.warnings.forEach(function(w,i){ if(WDISM[i]) return; h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>"+esc(w)+"</span><button class='warn-x' onclick='DashCore.dismissWarn("+i+")' title='Dismiss'>"+IC.x+"</button></div>"; });
   h += todayBlock();
   const kb = keyBanner();
