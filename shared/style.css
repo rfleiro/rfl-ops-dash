@@ -241,6 +241,8 @@
     .topgrid .summary{margin-bottom:0}
   }
     /* KEY TASKS banner */
+  .orph{margin:4px 0 0 18px;padding:0;font-size:12.5px}
+  .orph li{margin:1px 0;overflow-wrap:anywhere}
   .tdy{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--accent,#2563EB);border-radius:var(--r);padding:9px 12px;margin-bottom:10px}
   .tdy-hdr{font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.08em;font-size:13px;color:var(--text-2);margin-bottom:6px}
   .tdy-keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
