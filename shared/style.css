@@ -241,6 +241,18 @@
     .topgrid .summary{margin-bottom:0}
   }
     /* KEY TASKS banner */
+  .tdy{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--accent,#2563EB);border-radius:var(--r);padding:9px 12px;margin-bottom:10px}
+  .tdy-hdr{font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.08em;font-size:13px;color:var(--text-2);margin-bottom:6px}
+  .tdy-keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+  .tdy-l{font-size:11.5px;color:var(--text-3);margin-right:2px}
+  .tdy-key{font-family:inherit;font-size:12.5px;padding:3px 10px;border-radius:13px;background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:pointer;display:inline-flex;gap:6px;align-items:baseline}
+  .tdy-key.on{background:var(--warning-bg);border-color:var(--warning);color:var(--text);font-weight:600}
+  .tdy-sub{font-size:11px;color:var(--text-3);font-weight:400}
+  .tdy-hint{font-size:11.5px;color:var(--text-3)}
+  .tdy-row{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--border)}
+  .tdy-row.done .tdy-t{text-decoration:line-through;opacity:.55}
+  .tdy-n{font-size:11px;color:var(--text-3);width:16px;text-align:right;flex-shrink:0}
+  .tdy-t{flex:1;min-width:0;font-size:13px;color:var(--text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .keyb{background:var(--warning-bg);border:1px solid var(--warning-border);border-left:4px solid var(--warning);border-radius:var(--r);padding:9px 12px;margin-bottom:10px}
   .keyb-hdr{font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.08em;font-size:13px;color:var(--warning);margin-bottom:5px}
   .keyb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--warning-border)}
