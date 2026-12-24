@@ -42,7 +42,7 @@ window.DashCore = (function(){
 
 
 const API = "https://api.github.com";
-const BUILD = "20261214-0700";
+const BUILD = "20261224-1345";
 
 let M       = null;
 let REPO    = "";
@@ -52,6 +52,8 @@ let errMsg  = "";
 let BRIEF   = null;
 let J       = null;        // journal (server)
 let J_SHA   = null;        // journal file sha, null when it doesn't exist yet
+let J_STALE = null;        // date of an unapplied journal from an earlier day; saving is refused while set
+let ORPHANS = [];          // unsaved edits found on this device under an earlier brief's date
 let S       = {ch:{},nt:[],rm:[],bd:[],bdrm:[],ib:{}};   // local, unpushed
 let panels  = {};
 let bdPanels = {};
@@ -128,6 +130,29 @@ function cleanBrief(b){
   return b;
 }
 function emptyJournal(date){ return {date:date, updated:null, changes:{}, created:[], braindump:[], inbox:{}}; }
+// The journal file is shared: the focus dashboard keeps its data under "focus".
+// Keys this dashboard does not own are carried through every save untouched.
+const OWN_KEYS = ["date","updated","changes","created","braindump","inbox"];
+function foreignHasContent(j){
+  return Object.keys(j || {}).some(function(k){
+    if(OWN_KEYS.indexOf(k) >= 0) return false;
+    const v = j[k];
+    if(v == null) return false;
+    if(k === "focus"){
+      const p = v.plan || {};
+      return !!((v.segments||[]).length || v.running
+        || Object.keys(p.days||{}).length || Object.keys(p.tracks||{}).length
+        || (p.newTracks||[]).length || (p.removedTracks||[]).length
+        || Object.keys(p.events||{}).length || p.window);
+    }
+    if(typeof v === "object") return Object.keys(v).length > 0;
+    return v !== "" && v !== false;
+  });
+}
+function journalHasContent(j){
+  return !!(Object.keys(j.changes||{}).length || (j.created||[]).length || (j.braindump||[]).length
+    || Object.keys(j.inbox||{}).length || foreignHasContent(j));
+}
 
 // ── offline read cache ───────────────────────────────────────────────────────
 // Mirrors the last successful brief+journal fetch so the dashboard can still
@@ -358,12 +383,27 @@ async function fetchJournal(){
     parsed.created   = parsed.created   || [];
     parsed.braindump = parsed.braindump || [];
     parsed.inbox     = parsed.inbox     || {};
-    // a journal left over from an earlier day is not ours — start clean
-    J = (parsed.date === BRIEF.date) ? parsed : emptyJournal(BRIEF.date);
+    J_STALE = null;
+    if(parsed.date === BRIEF.date || (parsed.date && parsed.date > BRIEF.date)){
+      // this brief's journal, or one started today while the brief is still an older one
+      J = parsed;
+    }else{
+      // A journal from an earlier day. If it still holds anything, it has not been
+      // applied yet: show a clean page, but refuse to save over it (see push).
+      // An empty leftover is replaced, keeping the keys other dashboards own.
+      if(journalHasContent(parsed)) J_STALE = parsed.date || "an earlier day";
+      J = emptyJournal(BRIEF.date);
+      Object.keys(parsed).forEach(function(k){ if(OWN_KEYS.indexOf(k) < 0) J[k] = parsed[k]; });
+    }
   }catch(e){
-    if(String(e.message).indexOf("404") === 0){ J = emptyJournal(BRIEF.date); J_SHA = null; }
+    if(String(e.message).indexOf("404") === 0){ J = emptyJournal(BRIEF.date); J_SHA = null; J_STALE = null; }
     else throw e;
   }
+}
+// the date of the brief as it is on the server right now
+async function serverBriefDate(){
+  const f = await api("/repos/"+REPO+"/contents/"+M.briefPath+"?ref=HEAD&t="+Date.now());
+  return JSON.parse(b64utf8(f.content)).date;
 }
 async function loadBrief(){
   if(!TOKEN || !REPO){ view="setup"; render(); return; }
@@ -378,6 +418,7 @@ async function loadBrief(){
     BRIEF.meta.warnings = BRIEF.meta.warnings || [];
     await fetchJournal();
     loadLocal();
+    findOrphans();
     loadStars();
     loadSnooze();
     loadColl();
@@ -393,6 +434,7 @@ async function loadBrief(){
     // not something offline mode should paper over.
     if(e.offline && loadCache()){
       loadLocal();
+      findOrphans();
       loadStars();
       loadSnooze();
       loadColl();
@@ -437,9 +479,51 @@ function mergeLocalInto(j){
     const l = S.ib[id];
     if(l === null) delete j.inbox[id]; else j.inbox[id] = l;
   });
-  j.date = BRIEF.date;
+  // a journal started today under an older brief keeps its own (later) date
+  j.date = (j.date && j.date > BRIEF.date) ? j.date : BRIEF.date;
   j.updated = new Date().toISOString();
   return j;
+}
+
+// ── edits left behind under an earlier brief ─────────────────────────────────
+// Unsaved edits are stored under the brief's date. When a newer brief loads they
+// would never be shown or pushed again, so they are found here and offered back.
+function findOrphans(){
+  ORPHANS = [];
+  const pre = K("local:"), cur = localKey();
+  const keys = [];
+  try{ for(let i=0;i<localStorage.length;i++) keys.push(localStorage.key(i)); }catch(e){}
+  keys.forEach(function(k){
+    if(!k || k.indexOf(pre) !== 0 || k === cur) return;
+    let o; try{ o = JSON.parse(ls(k)) || {}; }catch(e){ return; }
+    const n = Object.keys(o.ch||{}).reduce(function(a,x){ return a + Object.keys(o.ch[x]||{}).length; }, 0)
+            + (o.nt||[]).length + (o.bd||[]).length + Object.keys(o.ib||{}).length;
+    if(n) ORPHANS.push({key:k, date:k.slice(pre.length), n:n, data:o});
+  });
+  ORPHANS.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+}
+function adoptOrphans(){
+  const ids = inboxItems().map(function(x){ return x.id; });
+  ORPHANS.forEach(function(o){
+    const d = o.data;
+    // an edit made today on the same field wins over the older one
+    Object.keys(d.ch||{}).forEach(function(k){ S.ch[k] = Object.assign({}, d.ch[k], S.ch[k]||{}); });
+    (d.nt||[]).forEach(function(t){ if(!S.nt.some(function(x){ return x.cid===t.cid; })) S.nt.push(t); });
+    (d.bd||[]).forEach(function(b){ if(!S.bd.some(function(x){ return x.id===b.id; })) S.bd.push(b); });
+    // inbox decisions only make sense for items the current brief still lists
+    Object.keys(d.ib||{}).forEach(function(id){ if(ids.indexOf(id) >= 0 && !(id in S.ib)) S.ib[id] = d.ib[id]; });
+  });
+  saveLocal();                               // stored under today's key before the old keys go
+  ORPHANS.forEach(function(o){ lsDel(o.key); });
+  ORPHANS = [];
+  render();
+  if(!offline && !saving) push(true);
+}
+function dropOrphans(){
+  if(!confirm("Discard these unsaved edits? This cannot be undone.")) return;
+  ORPHANS.forEach(function(o){ lsDel(o.key); });
+  ORPHANS = [];
+  render();
 }
 
 async function push(auto){
@@ -452,8 +536,18 @@ async function push(auto){
   saving = true; saveRes = null;
   if(!auto){ openModal(); renderModal(); }
   try{
+    // A newer brief may have been built since this page loaded. Never save under
+    // the old one: reload instead. The edits stay on the device under the old date
+    // and are offered back on the reloaded page (findOrphans).
+    if((await serverBriefDate()) !== BRIEF.date){
+      saving = false;
+      if(!auto) closeModal();
+      await loadBrief();
+      return;
+    }
     // re-read first, so concurrent edits from another device aren't clobbered
     await fetchJournal();
+    if(J_STALE) throw new Error("The journal still holds entries from "+J_STALE+" that have not been applied. Nothing was written. Run end of day in chat first.");
     const merged = mergeLocalInto(J);
     const body = {
       message: M.id + ": journal " + BRIEF.date,
@@ -963,6 +1057,17 @@ function render(){
        + ". Any changes you make now are queued and will sync automatically once you're back online.</span></div>";
   if(BRIEF.date !== TODAY)
     h += "<div class='warn'>"+IC.warn+" This data is from "+fd(BRIEF.date)+". Ask Claude to refresh it.</div>";
+  if(J_STALE)
+    h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>The journal still holds entries from "+esc(J_STALE)
+       + " that have not been applied. Saving is paused so they are not overwritten: run end of day in chat first."
+       + " Edits you make here are kept on this device.</span></div>";
+  if(ORPHANS.length){
+    const on = ORPHANS.reduce(function(a,o){ return a + o.n; }, 0);
+    h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>"+on+" edit"+(on===1?"":"s")+" made on this device under the brief of "
+       + esc(ORPHANS.map(function(o){ return o.date; }).join(", "))+" "+(on===1?"was":"were")+" never saved.</span>"
+       + "<button class='btn' onclick='DashCore.adoptOrphans()'>Add to today</button>"
+       + "<button class='btn' onclick='DashCore.dropOrphans()'>Discard</button></div>";
+  }
   meta.warnings.forEach(function(w,i){ if(WDISM[i]) return; h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>"+esc(w)+"</span><button class='warn-x' onclick='DashCore.dismissWarn("+i+")' title='Dismiss'>"+IC.x+"</button></div>"; });
   const kb = keyBanner();
   // Top of the page, right under the warnings: KEY TASKS beside Today (two
@@ -1245,7 +1350,8 @@ return {
   toggleBD, addBraindump, rmBraindump, toggleBDEdit, saveBDEdit, toggleMic, toggleMicLang,
   dismissInbox, undoInbox, toggleIB, convertInbox,
   toggleStar, toggleSnooze, unsnoozeSection, push, toggleHide, toggleSection, dismissWarn, toggleSubForm, addSubtask, toggleBDExpand, closeModal, toggleTask,
-  toggleNtP, saveNtLog, saveNtDate, toggleStarNt, toggleNtDone
+  toggleNtP, saveNtLog, saveNtDate, toggleStarNt, toggleNtDone,
+  adoptOrphans, dropOrphans
 };
 })();
 // ─── Theme toggle — global scope so onclick attrs in core.js HTML work ────────
