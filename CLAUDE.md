@@ -18,7 +18,7 @@ Dashboards maintained from the family_ops Project:
 | sports | sports/strava.json + manual activities in health/data.json |
 | strength | fitness/dash.json and recent activity; personal settings load from the data repo at runtime |
 
-Other folders (digest, focus, grants, issues, ops, people, strategy) appear to
+Other folders (digest, grants, issues, ops, people, strategy) appear to
 belong to other Projects. Don't change them from family_ops without asking.
 
 Adding a dashboard: copy an existing `<id>/`, edit its manifest, activate its card

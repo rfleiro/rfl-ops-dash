@@ -42,7 +42,7 @@ window.DashCore = (function(){
 
 
 const API = "https://api.github.com";
-const BUILD = "20261224-1345";
+const BUILD = "20261224-1415";
 
 let M       = null;
 let REPO    = "";
@@ -130,21 +130,16 @@ function cleanBrief(b){
   return b;
 }
 function emptyJournal(date){ return {date:date, updated:null, changes:{}, created:[], braindump:[], inbox:{}}; }
-// The journal file is shared: the focus dashboard keeps its data under "focus".
 // Keys this dashboard does not own are carried through every save untouched.
-const OWN_KEYS = ["date","updated","changes","created","braindump","inbox"];
+// "days" (the key task and stars of each day) is not an edit waiting to be applied,
+// and "focus" is a retired key: neither counts as unapplied content.
+const OWN_KEYS = ["date","updated","changes","created","braindump","inbox","days"];
 function foreignHasContent(j){
   return Object.keys(j || {}).some(function(k){
     if(OWN_KEYS.indexOf(k) >= 0) return false;
     const v = j[k];
     if(v == null) return false;
-    if(k === "focus"){
-      const p = v.plan || {};
-      return !!((v.segments||[]).length || v.running
-        || Object.keys(p.days||{}).length || Object.keys(p.tracks||{}).length
-        || (p.newTracks||[]).length || (p.removedTracks||[]).length
-        || Object.keys(p.events||{}).length || p.window);
-    }
+    if(k === "focus") return false;
     if(typeof v === "object") return Object.keys(v).length > 0;
     return v !== "" && v !== false;
   });
@@ -227,20 +222,45 @@ function unsnoozeSection(nums){
   render();
 }
 
-// ── stars: dashboard-only, and only for today ────────────────────────────────
-// Deliberately not part of the journal and never written to the issues. A star
-// says "this is what I'm on right now", which is a today statement, so it is
-// kept in localStorage under the brief's date and starts empty each morning.
+// ── today: the day's key task and the starred cards ──────────────────────────
+// A star says "this is what I'm on today", and the key task is the one thing the
+// day is for. Both are kept in the journal under "days", one entry per calendar
+// day, so every device shows the same list and the end of day can still read the
+// pick of a day that has passed. They are never written to the issues. This page
+// reads and writes only today's entry; other days are carried through untouched.
+// Shape: days[YYYY-MM-DD] = {key: null | {number, title}, stars:[n]}.
+function jToday(){ const d = J && J.days; return (d && typeof d === "object" && d[TODAY]) || null; }
+function normToday(t){
+  t = t || {};
+  const k = t.key, n = k ? (parseInt(k.number,10)||0) : 0;
+  return {
+    key: n > 0 ? {number:n, title:String(k.title||"")} : null,
+    stars: (Array.isArray(t.stars) ? t.stars : []).map(function(n){ return parseInt(n,10)||0; }).filter(function(n){ return n > 0; })
+  };
+}
+function effToday(){ return normToday((S.td && S.td.date === TODAY) ? S.td : jToday()); }
+function todayDirty(){
+  return !!(S.td && S.td.date === TODAY) && JSON.stringify(normToday(S.td)) !== JSON.stringify(normToday(jToday()));
+}
+function setToday(t){ S.td = {date:TODAY, key:t.key, stars:t.stars}; saveLocal(); render(); }
+function isStarred(n){ return effToday().stars.indexOf(parseInt(n,10)||0) >= 0; }
+function toggleStar(n){
+  n = parseInt(n,10)||0;
+  const t = effToday(), stars = t.stars.slice(), i = stars.indexOf(n);
+  if(i >= 0) stars.splice(i,1); else stars.push(n);
+  setToday({key:t.key, stars:stars});
+}
+// tap a key issue to make it today's key task; tap it again to clear
+function pickKey(number, title){
+  number = parseInt(number,10)||0;
+  const t = effToday();
+  const same = t.key && t.key.number === number;
+  setToday({key: same ? null : {number:number, title:String(title||"")}, stars:t.stars});
+}
+// stars on new items that have no issue number yet stay on the device
 let STAR = {};
 function starKey(){ return K("star:" + (BRIEF ? BRIEF.date : "none")); }
 function loadStars(){ try{ STAR = JSON.parse(ls(starKey())) || {}; }catch(e){ STAR = {}; } }
-function isStarred(n){ return !!STAR[String(n)]; }
-function toggleStar(n){
-  const k = String(n);
-  if(STAR[k]) delete STAR[k]; else STAR[k] = true;
-  lsSet(starKey(), JSON.stringify(STAR));
-  render();
-}
 // inbox items come from the brief and have no issue number; the journal records
 // only what was decided about them: converted to a task, or dismissed.
 function jib(id){ return (J && J.inbox && J.inbox[id]) || null; }
@@ -284,7 +304,7 @@ function localCount(){
     if(l === null){ if(j) ib++; }
     else if(!j || j.status !== l.status) ib++;
   });
-  return n + S.nt.length + S.rm.length + S.bd.length + S.bdrm.length + ib;
+  return n + S.nt.length + S.rm.length + S.bd.length + S.bdrm.length + ib + (todayDirty() ? 1 : 0);
 }
 // how many edits are in the journal, waiting for Claude
 function queuedCount(){
@@ -393,7 +413,7 @@ async function fetchJournal(){
       // An empty leftover is replaced, keeping the keys other dashboards own.
       if(journalHasContent(parsed)) J_STALE = parsed.date || "an earlier day";
       J = emptyJournal(BRIEF.date);
-      Object.keys(parsed).forEach(function(k){ if(OWN_KEYS.indexOf(k) < 0) J[k] = parsed[k]; });
+      Object.keys(parsed).forEach(function(k){ if(OWN_KEYS.indexOf(k) < 0 || k === "days") J[k] = parsed[k]; });
     }
   }catch(e){
     if(String(e.message).indexOf("404") === 0){ J = emptyJournal(BRIEF.date); J_SHA = null; J_STALE = null; }
@@ -479,6 +499,11 @@ function mergeLocalInto(j){
     const l = S.ib[id];
     if(l === null) delete j.inbox[id]; else j.inbox[id] = l;
   });
+  if(S.td && S.td.date === TODAY){
+    const t = normToday(S.td);
+    if(!j.days || typeof j.days !== "object" || Array.isArray(j.days)) j.days = {};
+    j.days[TODAY] = {key:t.key, stars:t.stars};
+  }
   // a journal started today under an older brief keeps its own (later) date
   j.date = (j.date && j.date > BRIEF.date) ? j.date : BRIEF.date;
   j.updated = new Date().toISOString();
@@ -915,7 +940,7 @@ function card(item){
     }
     return h2;
   })();
-  return "<div class='card "+dcs+(done?" done":"")+(star?" starred":"")+"'>"
+  return "<div id='card-"+n+"' class='card "+dcs+(done?" done":"")+(star?" starred":"")+"'>"
     + "<div class='card-row'><span class='card-title"+(done?" struck":"")+"'>"+(REPO?"<a class='card-num' href='https://github.com/"+esc(REPO)+"/issues/"+n+"' target='_blank' rel='noopener'>#"+n+"</a>":"<span class='card-num'>#"+n+"</span>")+esc(item.title)+"</span><div class='acts'>"
     + "<button class='act"+(star?" on-star":"")+"' onclick='DashCore.toggleStar("+n+")' title='"+(star?"Unstar":"Star \u2014 mark as important or active")+"'>"+(star?IC.starOn:IC.star)+"</button>"
     + "<button class='act"+(snz?" on-snz":"")+"' onclick='DashCore.toggleSnooze("+n+")' title='"+(snz?"Un-snooze \u2014 bring back to list":"Snooze \u2014 hide for the rest of today")+"'>"+(snz?IC.moonOn:IC.moon)+"</button>"
@@ -960,6 +985,61 @@ function keyChip(label, d, cls){
   if(d===null) return "";
   const txt = d<0 ? label+" "+(-d)+"d ago" : d===0 ? label+" today" : label+" in "+d+"d";
   return "<span class='keyb-chip "+(cls||"")+(d<0?" over":d<=3?" soon":"")+"'>"+txt+"</span>";
+}
+function keyRows(){
+  const kt = (BRIEF && Array.isArray(BRIEF.key_tasks)) ? BRIEF.key_tasks : [];
+  const REF = (BRIEF && BRIEF.date && BRIEF.date > TODAY) ? BRIEF.date : TODAY;
+  return kt.filter(function(k){
+    if(!k || !k.title) return false;
+    if(k.from  && daysBetween(REF, k.from)  > 0) return false;
+    if(k.until && daysBetween(REF, k.until) < 0) return false;
+    return true;
+  });
+}
+// TODAY: pick the key task with one tap, then the starred cards in the order starred.
+// Choices are the brief's key tasks whose range contains today. Nothing is chosen
+// until it is tapped.
+function todayBlock(){
+  const t = effToday();
+  const choices = keyRows().filter(function(k){ return (parseInt(k.number,10)||0) > 0; })
+    .map(function(k){ return {number:k.number, title:String(k.title)}; });
+  // on a day with no key task in range, the starred cards are the choices
+  const fromStars = !choices.length;
+  if(fromStars) t.stars.forEach(function(n){
+    const it = (BRIEF.items||[]).find(function(x){ return x.number === n; });
+    if(it) choices.push({number:n, title:String(it.title||("#"+n))});
+  });
+  // a pick made earlier stays visible even if the brief has changed since
+  if(t.key && !choices.some(function(c){ return c.number === t.key.number; }))
+    choices.unshift({number:t.key.number, title:t.key.title || ("#"+t.key.number)});
+  if(!choices.length && !t.stars.length && !(BRIEF.items||[]).length) return "";
+  let h = "<div class='tdy'><div class='tdy-hdr'>TODAY</div>";
+  if(choices.length){
+    h += "<div class='tdy-keys'><span class='tdy-l'>Key task</span>";
+    choices.forEach(function(c){
+      const on = !!(t.key && t.key.number === c.number);
+      h += "<button class='tdy-key"+(on?" on":"")+"' onclick='DashCore.pickKey("+(parseInt(c.number,10)||0)+","+jsa(c.title)+")' title='"
+         + (on?"Today\u2019s key task \u2014 tap to clear":"Make this today\u2019s key task")+"'>"
+         + esc(c.title)+"</button>";
+    });
+    if(!t.key) h += "<span class='tdy-hint'>tap one to pick</span>";
+    h += "</div>";
+  }
+  if(t.stars.length){
+    t.stars.forEach(function(n, i){
+      const it = (BRIEF.items||[]).find(function(x){ return x.number === n; });
+      const c = eff(n), done = !!c.done;
+      const dd = it ? (("reminder" in c) ? c.reminder : (it.reminder||it.due)) : "";
+      h += "<div class='tdy-row"+(done?" done":"")+"'><span class='tdy-n'>"+(i+1)+"</span>"
+         + (it ? "<a class='tdy-t' href='#card-"+n+"'>"+esc(it.title)+"</a>"
+               : "<span class='tdy-t'>#"+n+" <span class='tdy-sub'>not in this brief</span></span>")
+         + (dd ? "<span class='keyb-chip"+(dc(dd)==="overdue"?" over":"")+"'>"+fd(dd)+"</span>" : "")
+         + "<button class='act on-star' onclick='DashCore.toggleStar("+n+")' title='Remove from today'>"+IC.starOn+"</button></div>";
+    });
+  } else {
+    h += "<div class='tdy-hint'>Star a card to add it to today\u2019s list"+(fromStars?", then pick the key task from it":"")+".</div>";
+  }
+  return h + "</div>";
 }
 function keyBanner(){
   const kt = (BRIEF && Array.isArray(BRIEF.key_tasks)) ? BRIEF.key_tasks : [];
@@ -1069,6 +1149,7 @@ function render(){
        + "<button class='btn' onclick='DashCore.dropOrphans()'>Discard</button></div>";
   }
   meta.warnings.forEach(function(w,i){ if(WDISM[i]) return; h += "<div class='warn'>"+IC.warn+"<span style='flex:1'>"+esc(w)+"</span><button class='warn-x' onclick='DashCore.dismissWarn("+i+")' title='Dismiss'>"+IC.x+"</button></div>"; });
+  h += todayBlock();
   const kb = keyBanner();
   // Top of the page, right under the warnings: KEY TASKS beside Today (two
   // columns when there is room, stacked otherwise). Either may be absent.
@@ -1351,7 +1432,7 @@ return {
   dismissInbox, undoInbox, toggleIB, convertInbox,
   toggleStar, toggleSnooze, unsnoozeSection, push, toggleHide, toggleSection, dismissWarn, toggleSubForm, addSubtask, toggleBDExpand, closeModal, toggleTask,
   toggleNtP, saveNtLog, saveNtDate, toggleStarNt, toggleNtDone,
-  adoptOrphans, dropOrphans
+  adoptOrphans, dropOrphans, pickKey
 };
 })();
 // ─── Theme toggle — global scope so onclick attrs in core.js HTML work ────────
