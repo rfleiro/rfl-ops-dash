@@ -27,3 +27,16 @@ stored only in the browser's own `localStorage`. Nothing is committed here — n
 data, no credentials, no analytics, no third-party scripts. Data requests go only
 to `api.github.com`; pages also load fonts from Google Fonts. Each page's content
 security policy enforces these limits.
+
+## Removed pages
+
+Removed pages stay in the history. To bring one back, restore its folder from
+the commit named here and add its row to the registry in the root `index.html`
+again (the row is in the same commit).
+
+| Page | Removed | Last commit with it | Restore |
+|---|---|---|---|
+| `focus/` | 2026-12-24 | `909c4ff` | `git checkout 909c4ff -- focus/` |
+| `health/` | 2026-12-25 | `c18140b` | `git checkout c18140b -- health/` |
+
+A restored page needs its data files in the data repository as they were then.
