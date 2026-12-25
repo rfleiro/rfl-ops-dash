@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Issues — rfl-ops</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563EB'/><text x='50' y='68' font-size='56' text-anchor='middle' fill='white'>📋</text></svg>">
-<link rel="stylesheet" href="../shared/style.css?v=20261225-1340">
+<link rel="stylesheet" href="../shared/style.css?v=20261225-1400">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -52,6 +52,24 @@ body { min-height: 100vh; }
   height: 30px;
 }
 .filter-bar select:focus { outline: none; border-color: var(--accent); }
+.tchips { display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+.tchip {
+  font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 13px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text-2);
+}
+.tchip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); font-weight: 600; }
+.tchip.preset { border-style: dashed; }
+.tchip.preset.on { border-style: solid; }
+.iss-card .chip.pend { border: 1px dashed var(--accent); background: transparent; color: var(--accent); }
+.iss-card .chip.key  { background: var(--warning-bg); color: var(--warning); }
+.iss-card.is-done .iss-title { text-decoration: line-through; opacity: .6; }
+.cal-cell.in-key { background: var(--warning-bg); border-color: var(--warning-border); }
+.cal-key { position: absolute; top: 3px; right: 5px; font-size: 10px; font-weight: 600; color: var(--warning); }
+.cal-cell { position: relative; }
+.cal-keys { font-size: 12px; color: var(--text-2); margin-bottom: 8px; padding: 6px 8px; background: var(--warning-bg); border-radius: var(--rs); }
+.cal-keys b { color: var(--warning); font-weight: 600; }
+.cal-swatch { display:inline-block; width:10px; height:10px; border-radius:2px; background: var(--warning-bg); border:1px solid var(--warning-border); }
+.jnote { font-size: 11.5px; color: var(--text-3); margin-bottom: 10px; }
 .filter-count {
   font-size: 11px;
   color: var(--text-3);
@@ -319,6 +337,10 @@ body { min-height: 100vh; }
   .kb-board { grid-template-columns: minmax(0,1fr); }
 }
 
+/* key window keeps its tint on today's and on the selected day */
+.cal-cell.in-key.is-today, .cal-cell.in-key.is-selected, .cal-cell.in-key:hover { background: var(--warning-bg); }
+.cal-cell.in-key.is-today { border-color: var(--accent); }
+
 /* chip.dl in card */
 .iss-card .chip.dl { background: transparent; border: 1px solid var(--border-strong); color: var(--text-2); font-size: 10.5px; }
 .iss-card .chip.dl.overdue { border-color: var(--danger-border); color: var(--danger); }
@@ -367,7 +389,7 @@ window.addEventListener('unhandledrejection', function(e) {
 });
 'use strict';
 
-const BUILD = '20261208-2300';
+const BUILD = '20261225-1400';
 const API   = 'https://api.github.com';
 const ID    = 'issues';
 
@@ -386,7 +408,13 @@ var issues  = [];       // all open, non-PR issues, parsed
 var lastLoad = null;
 
 // Filter state
-var filtTopic    = 'all';
+var filtTopics   = [];        // several topics at once; empty = all
+var filtKey      = false;     // key tasks only
+var sortBy       = 'default'; // default | reminder
+// Pending changes from the journal (read-only here), keyed by issue number
+var JOURNAL_PATH = 'brief/ops/today_changes.json';
+var JCH = {};
+var jState = 'none';          // none | ok | unreadable
 var filtType     = 'all';
 var filtPriority = 'all';
 var filtLine     = 'all';
@@ -401,6 +429,22 @@ function K(s) { return 'dash:'+ID+':'+s; }
 function ls(k)      { try { return localStorage.getItem(k); }   catch(e) { return null; } }
 function lsSet(k,v) { try { localStorage.setItem(k,v); }        catch(e) {} }
 function lsDel(k)   { try { localStorage.removeItem(k); }       catch(e) {} }
+
+// Filters, sort and tab are remembered on this device.
+function saveFilters() {
+  lsSet(K('filters'), JSON.stringify({topics:filtTopics, key:filtKey, type:filtType, priority:filtPriority, line:filtLine, sort:sortBy, tab:activeTab}));
+}
+function loadFilters() {
+  var f; try { f = JSON.parse(ls(K('filters'))) || {}; } catch(e) { f = {}; }
+  var str = function(v, d, ok) { return (typeof v === 'string' && (!ok || ok.indexOf(v) >= 0)) ? v : d; };
+  filtTopics   = Array.isArray(f.topics) ? f.topics.filter(function(t){ return typeof t === 'string'; }) : [];
+  filtKey      = f.key === true;
+  filtType     = str(f.type, 'all', ['all','task','thread','person']);
+  filtPriority = str(f.priority, 'all');
+  filtLine     = str(f.line, 'all');
+  sortBy       = str(f.sort, 'default', ['default','reminder']);
+  activeTab    = str(f.tab, 'kanban', ['kanban','calendar']);
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 function esc(s) {
@@ -429,7 +473,7 @@ function parseDate(body, field) {
 
 var TOPIC_NAMES = ['project','paper','grant','talk','review','patents','IT','admin','lab',
   'people:lab','people:alumni','people:networking'];
-var LINE_NAMES     = ['Cancer','Contracts','DNA Repair','DNA Replication','MITO','Methods','Other','Shelterin'];
+var LINE_NAMES     = ['Cancer','Contracts','DNA Repair','DNA Replication','MITO','Methods','Other','Protein Design','Shelterin'];
 var PRIORITY_NAMES = ['HIGH','MEDIUM','LOW'];
 
 function parseLabels(labels) {
@@ -446,7 +490,7 @@ function parseLabels(labels) {
   var priority = _pri  ? _pri.slice('priority:'.length)  : '';
   var LINE_LABELS = ['MITO','DNA Repair','DNA Replication','Shelterin','Methods','Other','Cancer','Protein Design','Contracts'];
   var line = names.find(function(n){ return LINE_LABELS.indexOf(n) !== -1; }) || '';
-  return { type: type, topic: topic, priority: priority, line: line };
+  return { type: type, topic: topic, priority: priority, line: line, key: names.indexOf('key') !== -1 };
 }
 
 // ── Buckets ───────────────────────────────────────────────────────────────
@@ -533,8 +577,12 @@ async function fetchAllIssues() {
         topic:     lab.topic,
         priority:  lab.priority,
         line:      lab.line,
+        key:       lab.key,
         reminder:  parseDate(iss.body, '📅 Reminder:'),
         deadline:  parseDate(iss.body, '📅 Deadline:'),
+        keyFrom:   lab.key ? parseDate(iss.body, '⭐ Key from:')  : '',
+        keyUntil:  lab.key ? parseDate(iss.body, '⭐ Key until:') : '',
+        repeats:   /^🔁 Repeat:[ \t]*\S/m.test(iss.body || ''),
         updatedAt: iss.updated_at
       });
     }
@@ -544,12 +592,69 @@ async function fetchAllIssues() {
   return all;
 }
 
+// ── Journal (read-only) ───────────────────────────────────────────────────
+// Edits made on the ops page wait in the journal until the end of day. They are
+// shown here as pending, so the board agrees with the ops page during the day.
+// The ops page's token can read the journal; this page's own token may only
+// read issues, so the ops token is used when it is for the same repository.
+function journalToken() {
+  var or = ls('dash:ops:repo'), ot = ls('dash:ops:pat');
+  return (ot && or === REPO) ? ot : TOKEN;
+}
+function b64utf8(b64) {
+  var bin = atob(String(b64 || '').replace(/\n/g, '')), b = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(b);
+}
+async function fetchJournal() {
+  JCH = {}; jState = 'none';
+  try {
+    var r = await fetch(API + '/repos/' + REPO + '/contents/' + JOURNAL_PATH + '?t=' + Date.now(), {
+      headers: { 'Authorization': 'Bearer ' + journalToken(), 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      cache: 'no-store' });
+    if(r.status === 404) { jState = 'ok'; return; }
+    if(!r.ok) { jState = 'unreadable'; return; }
+    var j = JSON.parse(b64utf8((await r.json()).content));
+    JCH = (j && j.changes && typeof j.changes === 'object' && !Array.isArray(j.changes)) ? j.changes : {};
+    jState = 'ok';
+  } catch(e) { JCH = {}; jState = 'unreadable'; }
+}
+function isDate(v) { return typeof v === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v); }
+// Overlay the pending changes on the issues as fetched. `pend` says what is waiting.
+function applyJournal() {
+  issues.forEach(function(i) {
+    var c = JCH[String(i.number)];
+    i.pend = {};
+    if(!c || typeof c !== 'object') return;
+    var r = (c.reminder != null) ? c.reminder : c.newDate;       // newDate: legacy name
+    if((isDate(r) || r === '') && r !== i.reminder) { i.pend.reminder = i.reminder || 'none'; i.reminder = r; }
+    var d = c.deadline;
+    if((isDate(d) || d === '') && d !== i.deadline) { i.pend.deadline = i.deadline || 'none'; i.deadline = d; }
+    if(c.done === true) i.pend.done = true;
+    if(typeof c.log === 'string' && c.log.trim()) i.pend.log = true;
+  });
+}
+
+// A remembered filter whose value no open issue has any more would hide everything
+// while its control shows "All". Drop such values once the issues are loaded.
+function pruneFilters() {
+  if(!issues.length) return;
+  var topics = allTopics();
+  filtTopics = filtTopics.filter(function(t) { return topics.indexOf(t) !== -1; });
+  if(filtPriority !== 'all' && allPriorities().indexOf(filtPriority) === -1) filtPriority = 'all';
+  if(filtLine     !== 'all' && allLines().indexOf(filtLine) === -1)           filtLine     = 'all';
+  saveFilters();
+}
+
 // ── Load ──────────────────────────────────────────────────────────────────
 async function load() {
   if(!TOKEN || !REPO) { view = 'setup'; render(); return; }
   view = 'loading'; render();
   try {
-    issues   = await fetchAllIssues();
+    var got  = await Promise.all([fetchAllIssues(), fetchJournal()]);
+    issues   = got[0];
+    applyJournal();
+    pruneFilters();
     lastLoad = new Date();
     view     = 'ready';
   } catch(e) {
@@ -581,12 +686,27 @@ function resetConfig() {
 // ── Derived lists ─────────────────────────────────────────────────────────
 function filtered() {
   return issues.filter(function(i) {
-    if(filtTopic    !== 'all' && i.topic    !== filtTopic)    return false;
+    if(filtTopics.length && filtTopics.indexOf(i.topic) === -1) return false;
+    if(filtKey && !i.key) return false;
     if(filtType     !== 'all' && i.type     !== filtType)     return false;
     if(filtPriority !== 'all' && i.priority !== filtPriority) return false;
     if(filtLine     !== 'all' && i.line     !== filtLine)     return false;
     return true;
   });
+}
+// Order inside a column or a day.
+function sorted(list) {
+  if(sortBy !== 'reminder') return list;
+  return list.slice().sort(function(a, b) {
+    return (a.reminder || '9999').localeCompare(b.reminder || '9999') || a.number - b.number; });
+}
+// The Friday review looks at grants, projects and people together.
+function reviewTopics() {
+  return allTopics().filter(function(t) { return t === 'grant' || t === 'project' || t.indexOf('people:') === 0; });
+}
+function isReview() {
+  var r = reviewTopics();
+  return r.length > 0 && r.length === filtTopics.length && r.every(function(t) { return filtTopics.indexOf(t) !== -1; });
 }
 function allTopics() {
   var seen = {};
@@ -615,17 +735,24 @@ function issueCard(iss) {
   var PCOLOR = {HIGH:'background:#FEF2F2;color:#DC2626;border-color:#FECACA',
                MEDIUM:'background:#FFFBEB;color:#D97706;border-color:#FDE68A',
                LOW:'background:#F8FAFC;color:#64748B;border-color:#E2E8F0'};
-  return '<a class="iss-card ' + cls + '" href="' + esc(iss.url) + '" target="_blank" rel="noopener">'
+  var p = iss.pend || {};
+  var was = function(v) { return v === 'none' ? 'no date' : fd(v); };
+  return '<a class="iss-card ' + cls + (p.done && !iss.repeats ? ' is-done' : '') + '" href="' + esc(iss.url) + '" target="_blank" rel="noopener">'
     + '<div class="iss-top">'
     + '<span class="iss-title">' + esc(iss.title) + '</span>'
     + '<span class="iss-num">#' + iss.number + '</span>'
     + '</div>'
     + '<div class="iss-meta">'
     + ttag(iss.topic)
+    + (iss.key ? '<span class="chip key">\u2605 key</span>' : '')
     + (iss.priority ? '<span class="chip" style="'+PCOLOR[iss.priority]+'">' + esc(iss.priority) + '</span>' : '')
     + (iss.line     ? '<span class="chip" style="background:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE">' + esc(iss.line) + '</span>' : '')
     + (iss.reminder ? '<span class="chip ' + cls.replace('is-','') + '">' + fd(iss.reminder) + '</span>' : '')
+    + (p.reminder ? '<span class="chip pend" title="Applied at the end of day">reminder was ' + was(p.reminder) + ' \u00b7 pending</span>' : '')
     + (iss.deadline ? '<span class="chip dl ' + dlc + '">⚑ ' + fd(iss.deadline) + '</span>' : '')
+    + (p.deadline ? '<span class="chip pend" title="Applied at the end of day">deadline was ' + was(p.deadline) + ' \u00b7 pending</span>' : '')
+    + (p.done ? '<span class="chip pend" title="Applied at the end of day">' + (iss.repeats ? 'done \u00b7 comes back' : 'closes at end of day') + '</span>' : '')
+    + (p.log  ? '<span class="chip pend" title="Posted at the end of day">comment pending</span>' : '')
     + '</div>'
     + '</a>';
 }
@@ -657,7 +784,7 @@ function renderKanban() {
           + '</div>'
           + '<div class="kb-cards">'
           + (items.length
-              ? items.map(issueCard).join('')
+              ? sorted(items).map(issueCard).join('')
               : '<div class="kb-empty">—</div>')
           + '</div>'
           + '</div>';
@@ -692,6 +819,15 @@ function renderCalendar() {
     }
   });
 
+  // Key windows: the days between "Key from" and "Key until" of each key task.
+  // Shown for every key task, whatever the filters, since they frame the month.
+  var keyOn = function(dateStr) {
+    return issues.filter(function(i) {
+      return i.key && (i.keyFrom || i.keyUntil)
+        && (!i.keyFrom || i.keyFrom <= dateStr) && (!i.keyUntil || dateStr <= i.keyUntil);
+    });
+  };
+
   // Calendar grid
   var firstDayOfWeek = new Date(year, month, 1).getDay(); // 0=Sun
   var startOffset    = (firstDayOfWeek + 6) % 7;          // Mon-based offset
@@ -717,13 +853,15 @@ function renderCalendar() {
     var hasDue   = byDay[d]   && byDay[d].length > 0;
     var hasDl    = dlByDay[d] && dlByDay[d].length > 0;
     var isSel    = dayDetail === dateStr;
-    var cls      = 'cal-cell'
+    var keys     = keyOn(dateStr);
+    var cls      = 'cal-cell' + (keys.length ? ' in-key' : '')
       + (isToday ? ' is-today' : '')
       + (hasDue || hasDl ? ' has-events' : '')
       + (isSel ? ' is-selected' : '');
 
     cells += '<div class="' + cls + '" onclick="selectDay(\'' + dateStr + '\')">'
       + '<span class="cal-day-num">' + d + '</span>'
+      + (keys.length ? '<span class="cal-key" title="' + esc(keys.map(function(k){ return k.title; }).join(' \u00b7 ')) + '">\u2605' + (keys.length > 1 ? keys.length : '') + '</span>' : '')
       + '<div class="cal-dots">'
       + (hasDue ? '<span class="cal-dot" title="' + byDay[d].length + ' reminder' + (byDay[d].length!==1?'s':'') + '"></span>' : '')
       + (hasDl  ? '<span class="cal-dot dl" title="' + dlByDay[d].length + ' deadline' + (dlByDay[d].length!==1?'s':'') + '"></span>' : '')
@@ -762,8 +900,13 @@ function renderCalendar() {
       + '<button class="cal-detail-x" onclick="selectDay(null)" title="Close">✕</button>'
       + '</div>'
       + '<div class="cal-detail-body">'
+      + (function() {
+          var ks = keyOn(dayDetail);
+          return ks.length ? '<div class="cal-keys"><b>\u2605 Key window' + (ks.length > 1 ? 's' : '') + ':</b> '
+            + ks.map(function(k) { return esc(k.title) + (k.keyUntil ? ' (until ' + fd(k.keyUntil) + ')' : ''); }).join(' \u00b7 ') + '</div>' : '';
+        })()
       + (allItems.length
-          ? allItems.map(issueCard).join('')
+          ? sorted(allItems).map(issueCard).join('')
           : '<div class="cal-detail-empty">Nothing on this day</div>')
       + '</div>'
       + '</div>';
@@ -781,6 +924,7 @@ function renderCalendar() {
     + '<div class="cal-legend">'
     + '<span class="cal-legend-item"><span class="cal-dot"></span> reminder</span>'
     + '<span class="cal-legend-item"><span class="cal-dot dl"></span> deadline</span>'
+    + '<span class="cal-legend-item"><span class="cal-swatch"></span> key window</span>'
     + '</div>'
     + '<div class="cal-grid">'
     + dowHdr
@@ -862,14 +1006,19 @@ function render() {
       + '</div>';
   }
 
-  var controls = '<div class="iss-controls">'
-    + '<div class="filter-bar">'
-    + '<select onchange="setFiltTopic(this.value)">'
-    + '<option value="all"' + (filtTopic==='all'?' selected':'') + '>All topics</option>'
-    + topics.map(function(t) {
-        return '<option value="' + esc(t) + '"' + (filtTopic===t?' selected':'') + '>' + esc(t) + '</option>';
+  var rv = isReview();
+  var tchips = '<div class="tchips">'
+    + '<button class="tchip' + (!filtTopics.length && !filtKey ? ' on' : '') + '" onclick="clearTopics()">All</button>'
+    + (reviewTopics().length ? '<button class="tchip preset' + (rv ? ' on' : '') + '" onclick="setReview()" title="Grants, projects and people">Review</button>' : '')
+    + '<button class="tchip' + (filtKey ? ' on' : '') + '" onclick="toggleKey()">\u2605 key</button>'
+    + topics.map(function(t, i) {
+        return '<button class="tchip' + (filtTopics.indexOf(t) !== -1 ? ' on' : '') + '" onclick="toggleTopic(' + i + ')">' + esc(t) + '</button>';
       }).join('')
-    + '</select>'
+    + '</div>';
+  var jnote = (jState === 'unreadable')
+    ? '<div class="jnote">Pending changes are not shown: the journal could not be read with the token on this device.</div>' : '';
+  var controls = tchips + '<div class="iss-controls">'
+    + '<div class="filter-bar">'
     + '<select onchange="setFiltType(this.value)">'
     + '<option value="all"'   + (filtType==='all'   ?' selected':'') + '>All types</option>'
     + '<option value="task"'  + (filtType==='task'  ?' selected':'') + '>Tasks</option>'
@@ -887,6 +1036,10 @@ function render() {
     + allLines().map(function(l){
         return '<option value="' + esc(l) + '"' + (filtLine===l?' selected':'') + '>' + esc(l) + '</option>';
       }).join('')
+    + '</select>'
+    + '<select onchange="setSort(this.value)" title="Order inside each column">'
+    + '<option value="default"'  + (sortBy==='default' ?' selected':'') + '>Default order</option>'
+    + '<option value="reminder"' + (sortBy==='reminder'?' selected':'') + '>By reminder</option>'
     + '</select>'
     + '<span class="filter-count">' + list.length + ' / ' + issues.length + '</span>'
     + '</div>'
@@ -907,6 +1060,7 @@ function render() {
     + '</div></div>'
     + '<div class="iss-wrap">'
     + controls
+    + jnote
     + zeroWarn
     + (activeTab === 'kanban' ? renderKanban() : renderCalendar())
     + '<div class="foot">'
@@ -917,11 +1071,20 @@ function render() {
 }
 
 // ── Event handlers (global, so inline onclick can reach them) ─────────────
-function setTab(t)         { activeTab = t; dayDetail = null; render(); }
-function setFiltTopic(v)    { filtTopic    = v; render(); }
-function setFiltType(v)     { filtType     = v; render(); }
-function setFiltPriority(v) { filtPriority = v; render(); }
-function setFiltLine(v)     { filtLine     = v; render(); }
+function setTab(t)         { activeTab = t; dayDetail = null; saveFilters(); render(); }
+function toggleTopic(i) {
+  var t = allTopics()[i]; if(t == null) return;
+  var k = filtTopics.indexOf(t);
+  if(k === -1) filtTopics.push(t); else filtTopics.splice(k, 1);
+  saveFilters(); render();
+}
+function clearTopics()      { filtTopics = []; filtKey = false; saveFilters(); render(); }
+function setReview()        { filtTopics = isReview() ? [] : reviewTopics(); saveFilters(); render(); }
+function toggleKey()        { filtKey = !filtKey; saveFilters(); render(); }
+function setSort(v)         { sortBy = (['default','reminder'].indexOf(v) !== -1) ? v : 'default'; saveFilters(); render(); }
+function setFiltType(v)     { filtType     = v; saveFilters(); render(); }
+function setFiltPriority(v) { filtPriority = v; saveFilters(); render(); }
+function setFiltLine(v)     { filtLine     = v; saveFilters(); render(); }
 function selectDay(d)      { dayDetail = d; render(); }
 function calNav(dir) {
   calDate = new Date(calDate.getFullYear(), calDate.getMonth() + dir, 1);
@@ -932,7 +1095,11 @@ window.saveConfig  = saveConfig;
 window.resetConfig = resetConfig;
 window.load        = load;
 window.setTab      = setTab;
-window.setFiltTopic    = setFiltTopic;
+window.toggleTopic = toggleTopic;
+window.clearTopics = clearTopics;
+window.setReview   = setReview;
+window.toggleKey   = toggleKey;
+window.setSort     = setSort;
 window.setFiltType     = setFiltType;
 window.setFiltPriority = setFiltPriority;
 window.setFiltLine     = setFiltLine;
@@ -944,6 +1111,7 @@ window.calNav      = calNav;
 // not Issues: Read, so the issues API returns 0 results silently.
 REPO  = ls(K('repo')) || '';
 TOKEN = ls(K('pat'))  || '';
+loadFilters();
 load();
 
 // init theme button label
