@@ -64,8 +64,6 @@ body { min-height: 100vh; }
 .iss-card .chip.key  { background: var(--warning-bg); color: var(--warning); }
 .iss-card.is-done .iss-title { text-decoration: line-through; opacity: .6; }
 .cal-cell.in-key { background: var(--warning-bg); border-color: var(--warning-border); }
-.cal-cell.in-key.is-today { box-shadow: inset 0 0 0 2px var(--accent-border); }
-.cal-cell.in-key.is-selected { border-color: var(--accent); }
 .cal-key { position: absolute; top: 3px; right: 5px; font-size: 10px; font-weight: 600; color: var(--warning); }
 .cal-cell { position: relative; }
 .cal-keys { font-size: 12px; color: var(--text-2); margin-bottom: 8px; padding: 6px 8px; background: var(--warning-bg); border-radius: var(--rs); }
@@ -339,6 +337,10 @@ body { min-height: 100vh; }
   .kb-board { grid-template-columns: minmax(0,1fr); }
 }
 
+/* key window keeps its tint on today's and on the selected day */
+.cal-cell.in-key.is-today, .cal-cell.in-key.is-selected, .cal-cell.in-key:hover { background: var(--warning-bg); }
+.cal-cell.in-key.is-today { border-color: var(--accent); }
+
 /* chip.dl in card */
 .iss-card .chip.dl { background: transparent; border: 1px solid var(--border-strong); color: var(--text-2); font-size: 10.5px; }
 .iss-card .chip.dl.overdue { border-color: var(--danger-border); color: var(--danger); }
@@ -471,7 +473,7 @@ function parseDate(body, field) {
 
 var TOPIC_NAMES = ['project','paper','grant','talk','review','patents','IT','admin','lab',
   'people:lab','people:alumni','people:networking'];
-var LINE_NAMES     = ['Cancer','Contracts','DNA Repair','DNA Replication','MITO','Methods','Other','Shelterin'];
+var LINE_NAMES     = ['Cancer','Contracts','DNA Repair','DNA Replication','MITO','Methods','Other','Protein Design','Shelterin'];
 var PRIORITY_NAMES = ['HIGH','MEDIUM','LOW'];
 
 function parseLabels(labels) {
@@ -580,6 +582,7 @@ async function fetchAllIssues() {
         deadline:  parseDate(iss.body, '📅 Deadline:'),
         keyFrom:   lab.key ? parseDate(iss.body, '⭐ Key from:')  : '',
         keyUntil:  lab.key ? parseDate(iss.body, '⭐ Key until:') : '',
+        repeats:   /^🔁 Repeat:[ \t]*\S/m.test(iss.body || ''),
         updatedAt: iss.updated_at
       });
     }
@@ -623,13 +626,24 @@ function applyJournal() {
     var c = JCH[String(i.number)];
     i.pend = {};
     if(!c || typeof c !== 'object') return;
-    var r = ('reminder' in c) ? c.reminder : c.newDate;          // newDate: legacy name
+    var r = (c.reminder != null) ? c.reminder : c.newDate;       // newDate: legacy name
     if((isDate(r) || r === '') && r !== i.reminder) { i.pend.reminder = i.reminder || 'none'; i.reminder = r; }
     var d = c.deadline;
     if((isDate(d) || d === '') && d !== i.deadline) { i.pend.deadline = i.deadline || 'none'; i.deadline = d; }
     if(c.done === true) i.pend.done = true;
     if(typeof c.log === 'string' && c.log.trim()) i.pend.log = true;
   });
+}
+
+// A remembered filter whose value no open issue has any more would hide everything
+// while its control shows "All". Drop such values once the issues are loaded.
+function pruneFilters() {
+  if(!issues.length) return;
+  var topics = allTopics();
+  filtTopics = filtTopics.filter(function(t) { return topics.indexOf(t) !== -1; });
+  if(filtPriority !== 'all' && allPriorities().indexOf(filtPriority) === -1) filtPriority = 'all';
+  if(filtLine     !== 'all' && allLines().indexOf(filtLine) === -1)           filtLine     = 'all';
+  saveFilters();
 }
 
 // ── Load ──────────────────────────────────────────────────────────────────
@@ -640,6 +654,7 @@ async function load() {
     var got  = await Promise.all([fetchAllIssues(), fetchJournal()]);
     issues   = got[0];
     applyJournal();
+    pruneFilters();
     lastLoad = new Date();
     view     = 'ready';
   } catch(e) {
@@ -722,7 +737,7 @@ function issueCard(iss) {
                LOW:'background:#F8FAFC;color:#64748B;border-color:#E2E8F0'};
   var p = iss.pend || {};
   var was = function(v) { return v === 'none' ? 'no date' : fd(v); };
-  return '<a class="iss-card ' + cls + (p.done ? ' is-done' : '') + '" href=""' + esc(iss.url) + '" target="_blank" rel="noopener">'
+  return '<a class="iss-card ' + cls + (p.done && !iss.repeats ? ' is-done' : '') + '" href="' + esc(iss.url) + '" target="_blank" rel="noopener">'
     + '<div class="iss-top">'
     + '<span class="iss-title">' + esc(iss.title) + '</span>'
     + '<span class="iss-num">#' + iss.number + '</span>'
@@ -736,7 +751,7 @@ function issueCard(iss) {
     + (p.reminder ? '<span class="chip pend" title="Applied at the end of day">reminder was ' + was(p.reminder) + ' \u00b7 pending</span>' : '')
     + (iss.deadline ? '<span class="chip dl ' + dlc + '">⚑ ' + fd(iss.deadline) + '</span>' : '')
     + (p.deadline ? '<span class="chip pend" title="Applied at the end of day">deadline was ' + was(p.deadline) + ' \u00b7 pending</span>' : '')
-    + (p.done ? '<span class="chip pend" title="Applied at the end of day">closes at end of day</span>' : '')
+    + (p.done ? '<span class="chip pend" title="Applied at the end of day">' + (iss.repeats ? 'done \u00b7 comes back' : 'closes at end of day') + '</span>' : '')
     + (p.log  ? '<span class="chip pend" title="Posted at the end of day">comment pending</span>' : '')
     + '</div>'
     + '</a>';
