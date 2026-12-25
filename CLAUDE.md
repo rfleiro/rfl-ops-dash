@@ -14,7 +14,6 @@ Dashboards maintained from the family_ops Project:
 
 | Folder | Data (private repo rfleiro/FamilyOps) |
 |---|---|
-| health | health/data.json |
 | sports | sports/strava.json + manual activities in health/data.json |
 | strength | fitness/dash.json and recent activity; personal settings load from the data repo at runtime |
 
@@ -41,7 +40,7 @@ in the hub. No loose .html files in the root.
 - Every page keeps its Content-Security-Policy: `connect-src https://api.github.com`
   only, no script from another site.
 - All sites on rfleiro.github.io share one browser storage. Keys here are `rh_*`
-  (health, sports) and `st_*` (strength). Don't reuse them in other repos.
+  (sports, and the token and repo that strength reads) and `st_*` (strength). Don't reuse them in other repos.
 - The tokens held in these browsers can change code that reads other tokens, so
   keep personal dashboards off children's devices.
 
