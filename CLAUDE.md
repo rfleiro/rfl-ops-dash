@@ -10,12 +10,8 @@ No build step, no backend. Read this file before editing anything.
     shared/core.js       engine: config, API client, state, sync, rendering
     shared/style.css     design tokens and components
 
-Dashboards maintained from the family_ops Project:
-
-| Folder | Data (private repo rfleiro/FamilyOps) |
-|---|---|
-| sports | sports/strava.json + manual activities in health/data.json |
-| strength | fitness/dash.json and recent activity; personal settings load from the data repo at runtime |
+The health, sports and strength pages were removed in December 2026; README.md
+says how to restore one. Their data stays in the private repo rfleiro/FamilyOps.
 
 Other folders (digest, grants, issues, ops, people, strategy) appear to
 belong to other Projects. Don't change them from family_ops without asking.
@@ -27,8 +23,6 @@ in the hub. No loose .html files in the root.
 
 - Code only. No personal, family or health data, and no children's names,
   profiles or progress, in code, titles, text or commit messages.
-- The strength page must not hard-code name, city, equipment or body-area
-  options; they come from the data repo.
 - Data and tokens are entered on the device and kept only in that browser.
   Never commit a token or data file; never paste a token into a command, URL,
   issue or page.
@@ -39,8 +33,9 @@ in the hub. No loose .html files in the root.
   page, also in event handlers and links.
 - Every page keeps its Content-Security-Policy: `connect-src https://api.github.com`
   only, no script from another site.
-- All sites on rfleiro.github.io share one browser storage. Keys here are `rh_*`
-  (sports, and the token and repo that strength reads) and `st_*` (strength). Don't reuse them in other repos.
+- All sites on rfleiro.github.io share one browser storage. Keys here are
+  `dash:*`. The removed fitness pages used `rh_*` and `st_*`, which may still
+  hold a token on a device: don't reuse them here or in other repos.
 - The tokens held in these browsers can change code that reads other tokens, so
   keep personal dashboards off children's devices.
 

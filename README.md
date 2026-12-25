@@ -38,5 +38,7 @@ again (the row is in the same commit).
 |---|---|---|---|
 | `focus/` | 2026-12-24 | `909c4ff` | `git checkout 909c4ff -- focus/` |
 | `health/` | 2026-12-25 | `c18140b` | `git checkout c18140b -- health/` |
+| `sports/` | 2026-12-25 | `e4928e7` | `git checkout e4928e7 -- sports/` |
+| `strength/` | 2026-12-25 | `e4928e7` | `git checkout e4928e7 -- strength/` |
 
 A restored page needs its data files in the data repository as they were then.
