@@ -131,7 +131,7 @@ const CHECKED=['save','read','skip'];   // these take an item out of the inbox; 
 const BRIEF_PATH='brief/digest/today.json';
 const JOURNAL_PATH='brief/digest/today_changes.json';
 const WL_PATH='data/digest/watchlists.json';
-const BUILD='20261225-2100';
+const BUILD='20261225-2130';
 const TIERS={1:{t:'Watchlist person',c:'var(--danger)'},2:{t:'Project',c:'var(--accent)'},3:{t:'Method',c:'var(--green)'},4:{t:'Topic',c:'var(--text-3)'}};
 
 // ─── helpers (every optional field is guarded at the point of use) ────────────
@@ -352,6 +352,7 @@ function toolCard(t){
 function structCard(s){
   const id=T(s.id),m=markOf(id),link=safeUrl(s.url);
   let h='<div class="card lit t2'+(m?' m-'+m:'')+(s.borderline===true?' bl':'')+'" data-id="'+esc(id)+'"><div class="row"><span class="chip src">structure</span>';
+  if(s.related===true)h+='<span class="chip sig" title="Not one of your listed proteins: picked from the whole release">related'+(T(s.lens)?' · '+esc(s.lens):'')+'</span>';
   A(s.targets).forEach(t=>{h+='<span class="chip ppl">'+esc(t)+'</span>';});
   h+=prjChips(s.projects)+stampChips(s)+'</div>';
   h+=link?'<a class="ttl" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">'+esc(s.title)+'</a>':'<div class="ttl">'+esc(s.title)+'</div>';
@@ -446,8 +447,8 @@ function show(sec,it){
   }
   return true;
 }
-function section(title,sec,cardFn,emptyMsg){
-  const all=BRIEF[sec],list=all.filter(it=>show(sec,it));
+function section(title,sec,cardFn,emptyMsg,only){
+  const all=only?BRIEF[sec].filter(only):BRIEF[sec],list=all.filter(it=>show(sec,it));
   let h='<div class="sec-hd">'+title+'<span class="cnt">'+list.length+'</span></div>';
   if(list.length)return h+list.map(cardFn).join('');
   if(filter==='checked')return h+'<div class="empty">Nothing checked here.</div>';
@@ -478,7 +479,8 @@ function viewBrief(){
     if(!st)return '<div class="empty">The PDB and EMDB were not checked in this run.</div>';
     if(st.status==='failed')return '<div class="empty">The PDB and EMDB could not be reached in this run.</div>';
     return '<div class="empty">No new PDB or EMDB entries for your proteins. Both release on Wednesdays.</div>';
-  });
+  },function(it){return it.related!==true;});
+  if(b.structures.some(it=>it.related===true))h+=section('Related structures','structures',structCard,seedMsg,function(it){return it.related===true;});
   h+=section('Social signals','social',socialCard,function(had){
     const bsky=A(m.sources).find(x=>x&&/bluesky/i.test(T(x.name)));
     if(m.seed)return '<div class="empty">Nothing yet.</div>';
