@@ -62,7 +62,6 @@ body { min-height: 100vh; }
 .tchip.preset.on { border-style: solid; }
 .iss-card .chip.pend { border: 1px dashed var(--accent); background: transparent; color: var(--accent); }
 .iss-card .chip.key  { background: var(--warning-bg); color: var(--warning); }
-.iss-card .chip.quiet { background: transparent; border: 1px solid var(--border); color: var(--text-3); }
 .iss-card.is-done .iss-title { text-decoration: line-through; opacity: .6; }
 .cal-cell.in-key { background: var(--warning-bg); border-color: var(--warning-border); }
 .cal-cell.in-key.is-today { box-shadow: inset 0 0 0 2px var(--accent-border); }
@@ -409,7 +408,7 @@ var lastLoad = null;
 // Filter state
 var filtTopics   = [];        // several topics at once; empty = all
 var filtKey      = false;     // key tasks only
-var sortBy       = 'default'; // default | reminder | quiet
+var sortBy       = 'default'; // default | reminder
 // Pending changes from the journal (read-only here), keyed by issue number
 var JOURNAL_PATH = 'brief/ops/today_changes.json';
 var JCH = {};
@@ -441,7 +440,7 @@ function loadFilters() {
   filtType     = str(f.type, 'all', ['all','task','thread','person']);
   filtPriority = str(f.priority, 'all');
   filtLine     = str(f.line, 'all');
-  sortBy       = str(f.sort, 'default', ['default','reminder','quiet']);
+  sortBy       = str(f.sort, 'default', ['default','reminder']);
   activeTab    = str(f.tab, 'kanban', ['kanban','calendar']);
 }
 
@@ -680,19 +679,11 @@ function filtered() {
     return true;
   });
 }
-// Order inside a column or a day. 'quiet' puts the issues nobody has touched first.
+// Order inside a column or a day.
 function sorted(list) {
-  if(sortBy === 'default') return list;
-  var out = list.slice();
-  if(sortBy === 'reminder') out.sort(function(a, b) {
+  if(sortBy !== 'reminder') return list;
+  return list.slice().sort(function(a, b) {
     return (a.reminder || '9999').localeCompare(b.reminder || '9999') || a.number - b.number; });
-  else out.sort(function(a, b) {
-    return String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')) || a.number - b.number; });
-  return out;
-}
-function quietDays(iss) {
-  var t = Date.parse(iss.updatedAt || '');
-  return isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 86400000));
 }
 // The Friday review looks at grants, projects and people together.
 function reviewTopics() {
@@ -731,7 +722,6 @@ function issueCard(iss) {
                LOW:'background:#F8FAFC;color:#64748B;border-color:#E2E8F0'};
   var p = iss.pend || {};
   var was = function(v) { return v === 'none' ? 'no date' : fd(v); };
-  var q = (sortBy === 'quiet') ? quietDays(iss) : null;
   return '<a class="iss-card ' + cls + (p.done ? ' is-done' : '') + '" href=""' + esc(iss.url) + '" target="_blank" rel="noopener">'
     + '<div class="iss-top">'
     + '<span class="iss-title">' + esc(iss.title) + '</span>'
@@ -748,7 +738,6 @@ function issueCard(iss) {
     + (p.deadline ? '<span class="chip pend" title="Applied at the end of day">deadline was ' + was(p.deadline) + ' \u00b7 pending</span>' : '')
     + (p.done ? '<span class="chip pend" title="Applied at the end of day">closes at end of day</span>' : '')
     + (p.log  ? '<span class="chip pend" title="Posted at the end of day">comment pending</span>' : '')
-    + (q !== null ? '<span class="chip quiet">' + (q === 0 ? 'touched today' : 'quiet ' + q + 'd') + '</span>' : '')
     + '</div>'
     + '</a>';
 }
@@ -1036,7 +1025,6 @@ function render() {
     + '<select onchange="setSort(this.value)" title="Order inside each column">'
     + '<option value="default"'  + (sortBy==='default' ?' selected':'') + '>Default order</option>'
     + '<option value="reminder"' + (sortBy==='reminder'?' selected':'') + '>By reminder</option>'
-    + '<option value="quiet"'    + (sortBy==='quiet'   ?' selected':'') + '>Quietest first</option>'
     + '</select>'
     + '<span class="filter-count">' + list.length + ' / ' + issues.length + '</span>'
     + '</div>'
@@ -1078,7 +1066,7 @@ function toggleTopic(i) {
 function clearTopics()      { filtTopics = []; filtKey = false; saveFilters(); render(); }
 function setReview()        { filtTopics = isReview() ? [] : reviewTopics(); saveFilters(); render(); }
 function toggleKey()        { filtKey = !filtKey; saveFilters(); render(); }
-function setSort(v)         { sortBy = (['default','reminder','quiet'].indexOf(v) !== -1) ? v : 'default'; saveFilters(); render(); }
+function setSort(v)         { sortBy = (['default','reminder'].indexOf(v) !== -1) ? v : 'default'; saveFilters(); render(); }
 function setFiltType(v)     { filtType     = v; saveFilters(); render(); }
 function setFiltPriority(v) { filtPriority = v; saveFilters(); render(); }
 function setFiltLine(v)     { filtLine     = v; saveFilters(); render(); }
