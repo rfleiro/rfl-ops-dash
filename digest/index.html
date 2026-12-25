@@ -126,12 +126,12 @@ const PAT_KEY='dash:digest:pat',  PAT_FALL='dash:ops:pat';
 const REPO_KEY='dash:digest:repo', REPO_FALL='dash:ops:repo';
 const LS_STATE='dash:digest:state', LS_CACHE='dash:digest:cache', LS_TAB='dash:digest:tab';
 const STATE_PATH='data/digest/state.json';
-const SECS=['urgent','literature','social','beyond','tools'];
+const SECS=['urgent','literature','structures','social','beyond','tools'];
 const CHECKED=['save','read','skip'];   // these take an item out of the inbox; 'dig' keeps it there
 const BRIEF_PATH='brief/digest/today.json';
 const JOURNAL_PATH='brief/digest/today_changes.json';
 const WL_PATH='data/digest/watchlists.json';
-const BUILD='20261208-2300';
+const BUILD='20261225-2100';
 const TIERS={1:{t:'Watchlist person',c:'var(--danger)'},2:{t:'Project',c:'var(--accent)'},3:{t:'Method',c:'var(--green)'},4:{t:'Topic',c:'var(--text-3)'}};
 
 // ─── helpers (every optional field is guarded at the point of use) ────────────
@@ -188,7 +188,7 @@ async function getFile(path){
 // ─── normalisers ──────────────────────────────────────────────────────────────
 function normBrief(b){
   b=O(b); b.meta=O(b.meta); b.meta.warnings=A(b.meta.warnings).map(T); b.meta.sources=A(b.meta.sources);
-  b.urgent=A(b.urgent); b.literature=A(b.literature); b.tools=A(b.tools); b.social=A(b.social); b.beyond=A(b.beyond); b.skipped=O(b.skipped); b.skipped.near_misses=A(b.skipped.near_misses); b.meta.windows=O(b.meta.windows);
+  b.urgent=A(b.urgent); b.literature=A(b.literature); b.structures=A(b.structures); b.tools=A(b.tools); b.social=A(b.social); b.beyond=A(b.beyond); b.skipped=O(b.skipped); b.skipped.near_misses=A(b.skipped.near_misses); b.meta.windows=O(b.meta.windows);
   // Backstop for the missing-id class of bug: never let an item arrive without a stable key.
   const seen={};
   SECS.forEach(k=>b[k].forEach((it,i)=>{
@@ -349,6 +349,26 @@ function toolCard(t){
   if(T(t.reason))h+='<div class="sm">'+esc(t.reason)+'</div>';
   return h+actsRow(id)+'</div>';
 }
+function structCard(s){
+  const id=T(s.id),m=markOf(id),link=safeUrl(s.url);
+  let h='<div class="card lit t2'+(m?' m-'+m:'')+(s.borderline===true?' bl':'')+'" data-id="'+esc(id)+'"><div class="row"><span class="chip src">structure</span>';
+  A(s.targets).forEach(t=>{h+='<span class="chip ppl">'+esc(t)+'</span>';});
+  h+=prjChips(s.projects)+stampChips(s)+'</div>';
+  h+=link?'<a class="ttl" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">'+esc(s.title)+'</a>':'<div class="ttl">'+esc(s.title)+'</div>';
+  h+='<div class="by">'+(T(s.authors)?esc(s.authors)+' · ':'')+(T(s.released)?'released '+esc(fmtShort(s.released)):'')+'</div>';
+  const ents=A(s.entries).filter(e=>e&&typeof e==='object');
+  if(ents.length){
+    h+='<div class="cl">'+ents.map(e=>{
+      const u=safeUrl(e.url),res=typeof e.resolution==='number'&&isFinite(e.resolution)?e.resolution.toFixed(2).replace(/0$/,'')+' Å':'';
+      const bits=[T(e.method),res].filter(Boolean).join(', ');
+      return (u?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(e.id)+'</a>':esc(e.id))+(bits?' <span style="color:var(--text-3)">('+esc(bits)+')</span>':'');
+    }).join(' · ')+'</div>';
+  }
+  if(T(s.summary))h+='<div class="sm">'+esc(s.summary)+'</div>';
+  if(T(s.why))h+='<div class="wy">'+esc(s.why)+'</div>';
+  if(T(s.uncertain))h+='<div class="cl"><b>Unsure:</b> '+esc(s.uncertain)+'</div>';
+  return h+actsRow(id,null,T(s.doi)?'<span class="chip dl">DOI '+esc(T(s.doi).replace(/^https?:\/\/(dx\.)?doi\.org\//i,''))+'</span>':'')+'</div>';
+}
 function socialCard(x){
   const id=T(x.id),m=markOf(id),link=safeUrl(x.url),mt=O(x.metrics),lk=O(x.linked),lkLink=linkOf(lk);
   const tp=A(WL&&WL.social.topics).find(t=>T(t.id)===T(x.topic));
@@ -451,6 +471,14 @@ function viewBrief(){
   const seedMsg=function(had){return '<div class="empty">'+(m.seed?'Nothing yet.':(had?'All checked.':'Nothing in this run.'))+'</div>';};
   h+=section('Urgent','urgent',urgentCard,function(had){return m.seed?'<div class="empty">No brief has been run yet.</div>':(had?'<div class="ok-line">Nothing urgent left unchecked</div>':'<div class="ok-line">Nothing urgent</div>');});
   h+=section('Literature','literature',litCard,seedMsg);
+  h+=section('New structures','structures',structCard,function(had){
+    const st=A(m.sources).find(x=>x&&/structure/i.test(T(x.name)));
+    if(m.seed)return '<div class="empty">Nothing yet.</div>';
+    if(had)return '<div class="empty">All checked.</div>';
+    if(!st)return '<div class="empty">The PDB and EMDB were not checked in this run.</div>';
+    if(st.status==='failed')return '<div class="empty">The PDB and EMDB could not be reached in this run.</div>';
+    return '<div class="empty">No new PDB or EMDB entries for your proteins. Both release on Wednesdays.</div>';
+  });
   h+=section('Social signals','social',socialCard,function(had){
     const bsky=A(m.sources).find(x=>x&&/bluesky/i.test(T(x.name)));
     if(m.seed)return '<div class="empty">Nothing yet.</div>';
