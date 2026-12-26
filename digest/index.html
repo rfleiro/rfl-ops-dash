@@ -35,6 +35,9 @@
 
 .sec-hd{font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.05em;margin:16px 0 8px;display:flex;align-items:center;gap:8px;text-transform:uppercase}
 .sec-hd .sp{flex:1}
+button.sec-hd.fold{background:none;border:0;padding:4px 0;width:100%;font-family:inherit;text-align:left;cursor:pointer}
+button.sec-hd.fold:hover{color:var(--text)}
+button.sec-hd.fold .chev{display:inline-block;width:10px;font-size:10px}
 .sec-hd .cnt{font-weight:500;letter-spacing:0;text-transform:none}
 
 .empty{font-size:13px;color:var(--text-3);padding:10px 12px;border:1px dashed var(--border-strong);border-radius:var(--r)}
@@ -124,14 +127,14 @@ details.panel .body{margin-top:8px;font-size:12.5px;color:var(--text-2)}
 // token the user enters; nothing private is committed here.
 const PAT_KEY='dash:digest:pat',  PAT_FALL='dash:ops:pat';
 const REPO_KEY='dash:digest:repo', REPO_FALL='dash:ops:repo';
-const LS_STATE='dash:digest:state', LS_CACHE='dash:digest:cache', LS_TAB='dash:digest:tab';
+const LS_STATE='dash:digest:state', LS_CACHE='dash:digest:cache', LS_TAB='dash:digest:tab',LS_FOLD='dash:digest:fold';
 const STATE_PATH='data/digest/state.json';
 const SECS=['urgent','literature','structures','social','beyond','tools'];
 const CHECKED=['save','read','skip'];   // these take an item out of the inbox; 'dig' keeps it there
 const BRIEF_PATH='brief/digest/today.json';
 const JOURNAL_PATH='brief/digest/today_changes.json';
 const WL_PATH='data/digest/watchlists.json';
-const BUILD='20261225-2130';
+const BUILD='20261226-0800';
 const TIERS={1:{t:'Watchlist person',c:'var(--danger)'},2:{t:'Project',c:'var(--accent)'},3:{t:'Method',c:'var(--green)'},4:{t:'Topic',c:'var(--text-3)'}};
 
 // ─── helpers (every optional field is guarded at the point of use) ────────────
@@ -161,6 +164,8 @@ let W=emptyJ();               // working copy: server journal overlaid with unsy
 let view='boot', errMsg='';
 let tab=['brief','saved','watch'].includes(localStorage.getItem(LS_TAB))?localStorage.getItem(LS_TAB):'brief';
 let filter='all';
+// Sections folded on this device. Kept between visits; the count stays visible.
+let FOLD={};try{const f=JSON.parse(localStorage.getItem(LS_FOLD)||'{}');if(f&&typeof f==='object'&&!Array.isArray(f))FOLD=f;}catch(e){}
 let STATE=null;
 let sync='saved', syncMsg='', dirty=false, saving=false, pushTimer=null, editSeq=0, offline=false;
 let dismissedWarn={};
@@ -449,7 +454,9 @@ function show(sec,it){
 }
 function section(title,sec,cardFn,emptyMsg,only){
   const all=only?BRIEF[sec].filter(only):BRIEF[sec],list=all.filter(it=>show(sec,it));
-  let h='<div class="sec-hd">'+title+'<span class="cnt">'+list.length+'</span></div>';
+  const key=title.toLowerCase().replace(/&amp;/g,'').replace(/[^a-z]+/g,'-'),shut=FOLD[key]===true;
+  let h='<button type="button" class="sec-hd fold" data-act="fold" data-v="'+key+'" aria-expanded="'+(shut?'false':'true')+'"><span class="chev" aria-hidden="true">'+(shut?'\u25B8':'\u25BE')+'</span>'+title+'<span class="cnt">'+list.length+'</span></button>';
+  if(shut)return h;
   if(list.length)return h+list.map(cardFn).join('');
   if(filter==='checked')return h+'<div class="empty">Nothing checked here.</div>';
   return h+emptyMsg(all.length>0);
@@ -665,6 +672,7 @@ document.addEventListener('click',function(e){
   if(a==='mark')setMark(id,v);
   else if(a==='tab'){tab=v;try{localStorage.setItem(LS_TAB,v);}catch(x){}render();window.scrollTo(0,0);}
   else if(a==='filter'){filter=v;render();}
+  else if(a==='fold'){if(FOLD[v]===true)delete FOLD[v];else FOLD[v]=true;try{localStorage.setItem(LS_FOLD,JSON.stringify(FOLD));}catch(x){}render(true);}
   else if(a==='readall'){
     const ids=[];SECS.forEach(sec=>A(BRIEF[sec]).forEach(it=>{if(!isChecked(T(it.id)))ids.push(T(it.id));}));
     if(!ids.length||!confirm('Mark '+ids.length+' unchecked item'+(ids.length>1?'s':'')+' as read?'))return;
